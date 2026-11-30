@@ -17,6 +17,7 @@ function toast(s) {$('#toast').textContent=s; $('#toast').classList.add('visible
 function updateTheme() {const dark=document.documentElement.dataset.theme==='dark';$('#theme-btn').innerHTML=icon(dark?'sun':'moon');$('#theme-btn').setAttribute('aria-label',dark?'다크 모드 끄기':'다크 모드 켜기');$('meta[name="theme-color"]').content=dark?'#101923':'#f6f7f9';}
 $('#theme-btn').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('atlas-theme',t);}catch{}updateTheme();};
 $('#saved-btn').onclick=()=>location.hash='/saved';
+$('.skip').onclick=e=>{e.preventDefault();$('#main').focus();$('#main').scrollIntoView({block:'start'});};
 $('#dialog-close').onclick=()=>$('#plan-dialog').close();
 $('#plan-dialog').addEventListener('click',e=>{if(e.target===$('#plan-dialog')) $('#plan-dialog').close();});
 function updateSaved() {$('#saved-count').textContent=saved.length;$$('[data-save]').forEach(b=>{const on=saved.includes(b.dataset.save);b.classList.toggle('saved',on);b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',`${b.dataset.name} 관심 단지 ${on?'해제':'저장'}`);});}
