@@ -12,10 +12,11 @@ for pan,kind in [('2015122300020331','09'),('2015122300014425','07')]:
   for h in soup.select('h4'):
    if re.search('분당한솔|분당목련|분당청솔|백현[34]|봇들[56]',h.get_text()):
     parents=[]
-    for ancestor in list(h.parents)[:4]:parents.append({'tag':ancestor.name,'id':ancestor.get('id'),'class':ancestor.get('class'),'html':str(ancestor)[:13000]})
+    for ancestor in list(h.parents)[:1]:parents.append({'tag':ancestor.name,'id':ancestor.get('id'),'class':ancestor.get('class'),'html':str(ancestor)[:13000]})
     info['headings'].append({'title':h.get_text(' ',strip=True),'parents':parents})
   for token in ['평면도','fn_file','fileDown','getCnpCd','imgView','selectWrtanc']:
    info['imageContexts'] += [r.text[max(0,m.start()-220):m.end()+400] for m in list(re.finditer(re.escape(token),r.text))[:8]]
+  info['scriptData']=[x.get_text() for x in soup.select('script:not([src])') if re.search('onClickPlanInnerTab|fpImage1|getFilePath\\(|wrtancImage',x.get_text())]
   rows.append(info)
  except requests.RequestException as e:rows.append({'sourceUrl':url,'panId':pan,'error':type(e).__name__})
 (OUT/'lh-rental-probe.json').write_text(json.dumps(rows,ensure_ascii=False),encoding='utf-8')

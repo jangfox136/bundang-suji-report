@@ -1,4 +1,4 @@
-name: Inspect official LH rental floor plans v15
+name: Inspect official LH public image metadata v16
 on:
   push:
     branches: [realtybooks-community]
