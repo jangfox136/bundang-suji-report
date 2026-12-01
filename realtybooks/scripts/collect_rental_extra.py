@@ -27,7 +27,7 @@ try:
  r=s.get(url,timeout=45,allow_redirects=False);r.raise_for_status();doc=fitz.open(stream=r.content,filetype='pdf')
  for page_no,p in enumerate(doc):
   text=p.get_text()
-  if '26.37' not in text or '평면도' not in text:continue
+  if '분당목련1' not in text or '26.37' not in text or '평면도' not in text:continue
   matches=[]
   for area in [26.37,31.32]:
    found=p.search_for('전용 '+str(area))
@@ -36,7 +36,7 @@ try:
   for j,(area,rect) in enumerate(matches):
    end=matches[j+1][1].y0-8 if j+1<len(matches) else p.rect.height-45
    target=DEST/f'mokryeon1-{area}.png';p.get_pixmap(matrix=fitz.Matrix(2,2),clip=fitz.Rect(25,rect.y0-8,p.rect.width-25,end)).save(target)
-   plans.append({'name':'목련마을주공1단지','address':'경기도 성남시 분당구 판교로 607','sourceUrl':url,'checkedAt':NOW,'plans':[{'url':'assets/official/'+target.name,'provider':'국토부 마이홈','exclusiveArea':area,'typeLabel':str(area),'variant':'공식 PDF 평면도 발췌','sourceUrl':url+'#page='+str(page_no+1),'typeMatch':'exact-source-type-area','rights':'공식 공개 PDF 해당 평면도 영역 그대로 렌더링'}]})
+   plans.append({'name':'목련마을주공1단지','address':'경기도 성남시 분당구 판교로 607','sourceUrl':url,'checkedAt':NOW,'plans':[{'url':'assets/official/'+target.name,'provider':'LH청약플러스','exclusiveArea':area,'typeLabel':str(area),'variant':'공식 PDF 평면도 발췌','sourceUrl':url+'#page='+str(page_no+1),'typeMatch':'exact-source-type-area','rights':'공식 공개 PDF 해당 평면도 영역 그대로 렌더링'}]})
   if matches:previews.append({'title':'목련1 공식 PDF','page':page_no+1,'text':text[:3000],'image':'data:image/png;base64,'+base64.b64encode(p.get_pixmap(matrix=fitz.Matrix(.8,.8)).tobytes('png')).decode()})
  out.append({'pdfUrl':url,'pageCount':len(doc),'matchedPlans':len(plans),'planPageTexts':[{'page':i+1,'text':p.get_text()[:3500]} for i,p in enumerate(doc) if '평면도' in p.get_text()]})
 except (requests.RequestException,ValueError,RuntimeError) as e:out.append({'url':url,'error':type(e).__name__})

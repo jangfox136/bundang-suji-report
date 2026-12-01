@@ -1,4 +1,4 @@
-name: Verify remaining operator source images v19
+name: Match official PDF plans to named complexes v20
 on:
   push:
     branches: [realtybooks-community]
