@@ -1,4 +1,4 @@
-name: Match official PDF plans to named complexes v20
+name: Complete original rental floor plan sources v21
 on:
   push:
     branches: [realtybooks-community]
@@ -16,9 +16,10 @@ jobs:
           python-version: '3.12'
       - run: pip install requests beautifulsoup4 pymupdf
       - run: python -u realtybooks/scripts/collect_rental_extra.py
+      - run: python -u realtybooks/scripts/collect_hayan_plan.py
       - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add realtybooks/data/sources/lh-plans.json realtybooks/data/sources/lh-plan-previews.json realtybooks/data/sources/rental-extra-*.json realtybooks/assets/lh realtybooks/assets/official
+          git add realtybooks/data/sources/lh-plans.json realtybooks/data/sources/lh-plan-previews.json realtybooks/data/sources/rental-extra-*.json realtybooks/data/sources/hayan-*.json realtybooks/assets/lh realtybooks/assets/official
           git commit -m 'Inspect ordinary public Bundang community property links'
           git push
