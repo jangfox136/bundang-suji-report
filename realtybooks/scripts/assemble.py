@@ -143,7 +143,7 @@ for r in portal_rows:
    c=add(r['name'],r['address'],{'name':'당근부동산 공개 단지 문서','url':r['sourceUrl'],'date':r['collectedAt']},households=r.get('households'),approval=r.get('approvalDate'),housing='아파트')
   else:continue
  if not c:continue
- c['portalId']=str(r['id']);c['portalUrl']=r['sourceUrl'];c['reviewEvidence']=r.get('reviewEvidence');c['plans']=r.get('plans',[])
+ c['portalId']=str(r['id']);c['portalUrl']=r['sourceUrl'];c['reviewEvidence']=r.get('reviewEvidence');c['plans']=r.get('plans',[]);c['livingInsights']=r.get('livingInsights',[])
  if r.get('coordinates') and not c['coordinates']:c.update(coordinates=r['coordinates'],coordinateSourceName='당근부동산 단지 문서 구조화 좌표',coordinateSourceUrl=r['sourceUrl'],coordinateVerifiedAt=r['collectedAt'])
  if not c['households']:c['households']=r.get('households')
  if not c['approvalDate'] and r.get('approvalDate'):c['approvalDate']=r['approvalDate'];c['year']=int(r['approvalDate'][:4])
@@ -236,7 +236,7 @@ write(DATA/'audit.json',audit)
 summaries=[]
 for c in complexes:
  book={**c,'generatedAt':NOW};write(BOOKS/(c['id']+'.json'),book)
- summaries.append({k:v for k,v in c.items() if k not in ['transactions','tradeCoverage','tradeSourceTotal','reviewEvidence','plans','listings']})
+ summaries.append({k:v for k,v in c.items() if k not in ['transactions','tradeCoverage','tradeSourceTotal','reviewEvidence','livingInsights','plans','listings']})
 manifest={'schemaVersion':2,'version':'RealtyBooks 1.0 · Bundang Edition','generatedAt':NOW,'scope':'성남시 분당구 18개 법정동 · 공식 아파트 식별정보와 성남시 공동주택 목록 대조','complexes':summaries,'legalDongs':legal,'adminDongs':[{k:v for k,v in a.items() if k!='rings'} for a in admins],'coverage':{k:v for k,v in audit.items() if k not in ['reviewQueue','unmatchedTrades','missingCoordinates']},'sources':[{'name':'성남시 공동주택 현황','url':city.get('source'),'rows':len(city_rows)},{'name':'한국부동산원 단지 식별정보','url':reb.get('source'),'rows':len(reb_rows)},{'name':'K-apt 공개 위치','url':locations.get('source'),'rows':len(locs)},{'name':'국토부 실거래가 공개 자료제공','url':'https://rt.molit.go.kr/pt/xls/xls.do','rows':source_total}]}
 write(DATA/'manifest.json',manifest)
 print(json.dumps({k:v for k,v in audit.items() if k not in ['reviewQueue','unmatchedTrades','missingCoordinates']},ensure_ascii=False))

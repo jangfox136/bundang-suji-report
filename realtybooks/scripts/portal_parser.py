@@ -276,7 +276,8 @@ def parse_property_page(html: str, url: str) -> dict:
     body_text=' '.join(x.text(public=True) for x in body if x.tag in ('h1','h2','h3','p','dt','dd','td','th','span','li'))
     store=parse_relay(html)
     entity=_target_record(store,kind,target)
-    ld=_ld_target(_json_ld(document),kind,target,title,source_url)
+    ld_nodes=_json_ld(document)
+    ld=_ld_target(ld_nodes,kind,target,title,source_url)
     result={'kind':kind,'id':target,'sourceUrl':source_url,'title':title,'name':None,
             'address':None,'legalDong':None,'housingType':None,'households':None,'approvalDate':None,
             'coordinates':None,'coordinatesSource':None,'price':None,'priceUnit':'만원',
@@ -284,7 +285,7 @@ def parse_property_page(html: str, url: str) -> dict:
             'tradeType':None,'plans':[],'listingUrls':[],'nearbyUrls':[],
             'reviewEvidence':{'count':0,'advertisedCount':None,'topics':[],'sourceUrls':[],
                               'method':'현재 단지의 공개 후기 링크별 익명 주제 분류 · 감성·대표성 판정 아님'},
-            'warnings':[]}
+            'livingInsights':[],'warnings':[]}
     if entity:
         result['name']=entity.get('name') or entity.get('title') or entity.get('displayName')
         for key in ('publicAddress','address','roadAddress','roadNameAddress','jibunAddress'):
@@ -341,6 +342,42 @@ def parse_property_page(html: str, url: str) -> dict:
             if key=='floor':result['floorNumber']=result['floorNumber'] if result['floorNumber'] is not None else _integer(value)
             if key=='topFloor':result['topFloor']=result['topFloor'] if result['topFloor'] is not None else _integer(value)
             if key in ('exclusiveArea','exclusiveAreaM2') and result['exclusiveArea'] is None:result['exclusiveArea']=_number(value)
+        # The public Product listing links to its own Apartment/Place entity.
+        # Follow that exact @id, never a nearby listing's geo/floor/area.
+        linked_id=(ld.get('mainEntity') or {}).get('@id') if isinstance(ld.get('mainEntity'),dict) else None
+        place=next((n for n in ld_nodes if linked_id and n.get('@id')==linked_id),None)
+        property_ld=place or ld
+        if place:
+            result['address']=result['address'] or _address(place.get('address'))
+            if result['coordinates'] is None:
+                result['coordinates']=_coordinate(place.get('geo'))
+                if result['coordinates']:result['coordinatesSource']='현재 매물에 연결된 공개 JSON-LD 위치'
+        if kind=='complex':result['households']=result['households'] or _integer(ld.get('numberOfAccommodationUnits'))
+        for prop in property_ld.get('additionalProperty',[]):
+            if not isinstance(prop,dict):continue
+            key,value=prop.get('name'),prop.get('value')
+            if key in ('floor','topFloor'):
+                digit=re.match(r'^(-?\d+)(?:층)?$',str(value).strip())
+                if digit:result['floorNumber' if key=='floor' else 'topFloor']=int(digit[1])
+            if key=='approvalDate':result['approvalDate']=result['approvalDate'] or value
+            if key=='supplyArea':
+                area=re.match(r'([\d.]+)',str(value))
+                if area:result['supplyArea']=float(area[1])
+            if key=='propertyType':result['housingType']=result['housingType'] or value
+        description=str(ld.get('description',''))
+        exact=re.search(r'전용\s*면적\s*([\d.]+)\s*㎡',description)
+        if exact:result['exclusiveArea']=float(exact[1])
+        elif kind=='article' and result['area'] is None:
+            size=property_ld.get('floorSize',{})
+            if isinstance(size,dict):result['area']=_number(size.get('value'));result['areaKind']='source-reported-unspecified'
+    if kind=='complex':
+        for node in ld_nodes:
+            if str(node.get('@type','')).lower()!='question':continue
+            question=str(node.get('name',''));answer=node.get('acceptedAnswer',{})
+            if not isinstance(answer,dict):continue
+            text=str(answer.get('text',''))
+            if any(term in question for term in ('밤에 주차','실내로 연결','층간소음','실제 살아본')) and text:
+                result['livingInsights'].append({'question':question,'summary':text[:180],'sourceUrl':source_url,'kind':'portal-published-survey-summary'})
     if title and kind=='complex':result['name']=result['name'] or re.sub(r'^\S+동\s+','',title)
     elif title:result['name']=result['name'] or title
     # Text fallback is restricted to primary property headings and label pairs.
@@ -364,7 +401,12 @@ def parse_property_page(html: str, url: str) -> dict:
     approval=re.search(r'(\d{4})[.년-]\s*(\d{1,2})[.월-]\s*(\d{1,2})일?\s*사용승인',body_text)
     if approval and not result['approvalDate']:result['approvalDate']='-'.join((approval[1],approval[2].zfill(2),approval[3].zfill(2)))
     exclusive=re.search(r'전용\s*(?:면적)?\s*([\d.]+)\s*(?:m²|m2|㎡|m\^2)',body_text,re.I)
-    if exclusive and result['exclusiveArea'] is None:result['exclusiveArea']=float(exclusive[1])
+    if kind=='complex' and exclusive and result['exclusiveArea'] is None:result['exclusiveArea']=float(exclusive[1])
+    if kind=='article' and result['exclusiveArea'] is None:
+        for node in body:
+            if node.tag not in ('p','dt','dd','span'):continue
+            labelled=re.fullmatch(r'전용\s*(?:면적)?\s*([\d.]+)\s*(?:m²|m2|㎡|m\^2)',node.text(public=True),re.I)
+            if labelled:result['exclusiveArea']=float(labelled[1]);break
     if result['exclusiveArea'] is not None:result['area']=result['exclusiveArea'];result['areaKind']='exclusive'
     if kind=='article' and result['floorNumber'] is None:
         floor=re.search(r'(\d+)\s*층\s*/\s*(\d+)\s*층',body_text)

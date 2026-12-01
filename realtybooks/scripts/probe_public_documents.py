@@ -11,9 +11,14 @@ def public_schema(value):
  if isinstance(value,list):return [public_schema(x) for x in value]
  if isinstance(value,dict):return {k:public_schema(v) for k,v in value.items() if not any(x in k.lower() for x in ['author','person','profile','review','comment','telephone','email','seller','broker','contact'])}
  return value
-for url in ['https://realty.daangn.com/complexes/15125522','https://realty.daangn.com/complexes/15123657','https://realty.daangn.com/articles/4894834']:
+for url in ['https://realty.daangn.com/complexes/15125522','https://realty.daangn.com/complexes/15123657','https://realty.daangn.com/articles/4894834','https://realty.daangn.com/complexes/15125522/reviews']:
  r=requests.get(url,headers={'User-Agent':'RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'},timeout=50);r.raise_for_status();html=r.text;s=BeautifulSoup(html,'html.parser');store=parse_relay(html)
  scripts=[{'type':x.get('type'),'id':x.get('id'),'src':x.get('src'),'size':len(x.get_text())} for x in s.select('script')]
+ stream=s.find('script',id='$tsr-stream-barrier');structure={}
+ if stream:
+  raw=stream.get_text();structure['loaderPrefix']=raw[:1200]
+  structure['propertyKeys']=sorted(set(re.findall(r'\b(?:latitude|longitude|lat|lng|lon|exclusiveArea|supplyArea|x|y|relay|records|coordinate|location|floorPlans|floorPlan|complexId)\b',raw)))
+  structure['areaContexts']=[m[0] for m in list(re.finditer(r'.{0,25}(?:exclusiveArea|floorPlans|floorPlan).{0,60}',raw))[:6]]
  record_types=Counter(v.get('__typename','unknown') for v in store.values() if isinstance(v,dict))
  property_records=[]
  for k,v in store.items():
@@ -32,6 +37,6 @@ for url in ['https://realty.daangn.com/complexes/15125522','https://realty.daang
  for sc in s.select('script[type="application/ld+json"]'):
   try:jsonld.append(public_schema(json.loads(sc.get_text())))
   except ValueError:pass
- result.append({'url':url,'scripts':scripts,'storeRecordCount':len(store),'recordTypes':dict(record_types),'propertyRecords':property_records,'links':links,'labels':labels,'jsonLD':jsonld,'hasMarkers':{k:k in html for k in ['RELAY_STORE','__NEXT_DATA__','__next_f','__remixContext','latitude','longitude','latLng','coordinates','exclusiveArea']}})
+ result.append({'url':url,'scripts':scripts,'streamStructure':structure,'storeRecordCount':len(store),'recordTypes':dict(record_types),'propertyRecords':property_records,'links':links,'labels':labels,'jsonLD':jsonld,'hasMarkers':{k:k in html for k in ['RELAY_STORE','__NEXT_DATA__','__next_f','__remixContext','latitude','longitude','latLng','coordinates','exclusiveArea']}})
 (OUT/'document-structure-probe.json').write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 print([(x['url'],x['storeRecordCount'],x['hasMarkers']) for x in result],flush=True)
