@@ -1,0 +1,77 @@
+name: Refresh RealtyBooks public data
+on:
+  workflow_dispatch:
+    inputs:
+      refresh_trades:
+        description: Refresh official annual trade exports
+        type: boolean
+        default: true
+      refresh_portals:
+        description: Refresh public complex and listing documents
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: realtybooks-refresh
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4 openpyxl
+      - name: Collect official transactions
+        if: inputs.refresh_trades
+        run: |
+          python realtybooks/scripts/collect_bundang.py trades
+          python -c "import json; d=json.load(open('realtybooks/data/collection-report.json')); assert d['sources']['trades']['status']=='collected', d['sources']['trades']"
+      - name: Refresh public property observations
+        if: inputs.refresh_portals
+        run: python realtybooks/scripts/refresh_portal.py
+      - name: Validate and package
+        run: |
+          python realtybooks/scripts/assemble.py
+          python realtybooks/tests/validate_data.py
+          node realtybooks/tests/engine.test.cjs
+          node realtybooks/tests/registry.test.cjs
+          python realtybooks/scripts/test_portal_parser.py
+          python realtybooks/scripts/test_public_stream.py
+          npm install --no-save --package-lock=false jsdom@26
+          node realtybooks/tests/routes.test.cjs
+          python realtybooks/scripts/build_single.py
+      - name: Save checked data
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add realtybooks/data realtybooks/RealtyBooks_Bundang.html
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh checked RealtyBooks public data'
+            git push
+          fi
+  deploy:
+    needs: refresh
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: '.'
+      - uses: actions/deploy-pages@v4
+        id: deployment

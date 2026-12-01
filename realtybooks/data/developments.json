@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "collectedAt": "2026-12-01",
+  "scope": "분당구 개발·교통·생활시설 공개자료",
+  "notice": "자료 발행 당시의 추진 단계입니다. 이후 단계가 완료됐다고 추정하지 않습니다. 영향 동은 관련 생활권 분류이며 사업구역 또는 수혜 범위를 보증하지 않습니다. 가격 전망·매수 추천은 포함하지 않습니다.",
+  "items": [
+    {
+      "id": "bundang-combined-renewal-20260430",
+      "category": "정비사업",
+      "title": "분당 선도지구 3개 결합 특별정비구역 지정",
+      "status": "특별정비구역 지정 고시",
+      "statusAsOf": "2026-04-30",
+      "affectedLegalDongs": [
+        "서현동",
+        "분당동",
+        "야탑동"
+      ],
+      "scopeNote": "시범·장안타운·샛별·목련 해당 구역에 한정. 동 전체가 지정된 것은 아님.",
+      "fact": "성남시는 시범단지2·장안타운4, 샛별마을·분당동5, 목련마을1·목련마을5의 결합 특별정비구역 지정을 고시했다.",
+      "interpretation": "구역 지정은 사업 단계의 진전이며 이주·착공·준공 확정을 의미하지 않는다.",
+      "sources": [
+        {
+          "name": "성남시 보도자료",
+          "url": "https://www.seongnam.go.kr/bbs010501/383606",
+          "publishedAt": "2026-04-30"
+        }
+      ]
+    },
+    {
+      "id": "lead-project-implementers-20260629",
+      "category": "정비사업",
+      "title": "시범·샛별·목련 결합구역 사업시행자 지정",
+      "status": "사업시행자 지정 고시",
+      "statusAsOf": "2026-06-29",
+      "affectedLegalDongs": [
+        "서현동",
+        "분당동",
+        "야탑동"
+      ],
+      "scopeNote": "해당 선도지구 지정 구역 한정",
+      "fact": "시범·샛별·목련의 결합개발구역에서 신탁 또는 공공 방식의 사업시행자 지정을 완료했다고 성남시가 발표했다.",
+      "interpretation": "각 단지의 구역 포함 여부와 후속 인허가 단계를 별도 확인한다.",
+      "sources": [
+        {
+          "name": "성남시 시정소식지 비전성남",
+          "url": "https://snvision.seongnam.go.kr/22964",
+          "publishedAt": "2026-06-29"
+        }
+      ]
+    },
+    {
+      "id": "yangji-implementer-20260727",
+      "category": "정비사업",
+      "title": "양지마을 사업시행자 지정",
+      "status": "사업시행자 지정 고시",
+      "statusAsOf": "2026-07-27",
+      "affectedLegalDongs": [
+        "수내동"
+      ],
+      "scopeNote": "양지마을32구역 해당 필지 한정",
+      "fact": "성남시는 양지마을의 사업시행자를 지정하면서 분당 선도지구 네 곳의 시행자 지정이 마무리됐다고 발표했다.",
+      "interpretation": "수내동 모든 단지에 동일한 정비 단계가 적용되는 것은 아니다.",
+      "sources": [
+        {
+          "name": "성남시 시정소식지 비전성남",
+          "url": "https://snvision.seongnam.go.kr/23088",
+          "publishedAt": "2026-07-27"
+        }
+      ]
+    },
+    {
+      "id": "baekhyeon-mice-20260130",
+      "category": "도시개발",
+      "title": "백현마이스 도시개발사업 실시계획 인가",
+      "status": "실시계획 인가",
+      "statusAsOf": "2026-01-30",
+      "affectedLegalDongs": [
+        "정자동"
+      ],
+      "scopeNote": "정자동1번지 일원. 직접 영향은 단지별 거리·교통으로 따로 판단.",
+      "fact": "정자동1번지 일원 약20.6만㎡의 전시컨벤션·업무·숙박 복합개발 실시계획이 인가됐다. 발표상 공사 완료 목표는2030년10월이다.",
+      "interpretation": "목표 일정과 실제 착공·진척은 구분한다. 업무·생활시설 확충 가능성과 공사·교통 부담을 함께 검토한다.",
+      "sources": [
+        {
+          "name": "성남시 시정소식지 비전성남",
+          "url": "https://snvision.seongnam.go.kr/22256",
+          "publishedAt": "2026-01-30"
+        }
+      ]
+    },
+    {
+      "id": "gtxa-samseong-safety-20261103",
+      "category": "광역교통",
+      "title": "GTX 삼성역 안전 확보 방안 검증",
+      "status": "보강·재시공 방안 검토 및 검증",
+      "statusAsOf": "2026-11-03",
+      "affectedLegalDongs": [],
+      "scopeNote": "분당구 광역 통근망 공통 참고. 단지 직접 영향으로 환산하지 않음.",
+      "fact": "국토교통부는 GTX 삼성역 안전 확보를 위해 관계기관 점검과 보강·재시공 방안 검토를 진행 중이며 연내 방안을 결정하겠다고 밝혔다.",
+      "interpretation": "삼성역 접근 개선을 이미 완료된 통근 편의로 계산하지 않는다.",
+      "sources": [
+        {
+          "name": "국토교통부 보도자료",
+          "url": "https://molit.go.kr/USR/NEWS/m_71/dtl.jsp?id=95092551",
+          "publishedAt": "2026-11-03"
+        }
+      ]
+    },
+    {
+      "id": "wolgot-pangyo-plan-20260707",
+      "category": "철도",
+      "title": "월곶~판교 복선전철 실시계획 변경 승인",
+      "status": "실시계획 변경 승인",
+      "statusAsOf": "2026-07-07",
+      "affectedLegalDongs": [],
+      "scopeNote": "판교역~서판교 연결 생활권 참고. 세부 선형·거리 검증 후 단지에 연결.",
+      "fact": "국토교통부 고시 제2026-350호로 월곶~판교 복선전철 건설사업의 통합1차 실시계획 변경이 승인됐다.",
+      "interpretation": "실시계획 승인과 개통 완료를 구분하며 목표 개통연도는 최신 공정자료로 다시 확인한다.",
+      "sources": [
+        {
+          "name": "국토교통부 고시·토지이음",
+          "url": "https://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=638094",
+          "publishedAt": "2026-07-07"
+        }
+      ]
+    },
+    {
+      "id": "line8-pangyo-feasibility-20260709",
+      "category": "철도",
+      "title": "8호선 모란~판교 연장 예비타당성조사",
+      "status": "예비타당성조사",
+      "statusAsOf": "2026-07-09",
+      "affectedLegalDongs": [],
+      "scopeNote": "판교 생활권 참고. 역 위치·통근 개선 수치는 미확정.",
+      "fact": "성남시는 모란차량기지~판교역 약3.78km 연장 예비타당성조사가2026년4월 착수됐다고 안내했다.",
+      "interpretation": "예타 통과·기본계획·설계·착공 등 후속 절차가 남아 있는 단계다.",
+      "sources": [
+        {
+          "name": "성남시 시정소식지 비전성남",
+          "url": "https://snvision.seongnam.go.kr/23043",
+          "publishedAt": "2026-07-09"
+        }
+      ]
+    },
+    {
+      "id": "pangyo-opo-network-20260709",
+      "category": "철도",
+      "title": "판교~오포선 도시철도망 계획 반영",
+      "status": "도시철도망 계획 반영·후속 타당성 검토 예정",
+      "statusAsOf": "2026-07-09",
+      "affectedLegalDongs": [],
+      "scopeNote": "분당·광주 연결 교통계획 참고",
+      "fact": "성남시는 판교~오포선이2025년12월 제2차 경기도 도시철도망 구축계획에 반영됐다고 안내했다.",
+      "interpretation": "계획 반영은 착공·개통 확정과 다르며 단지별 수혜를 단정하지 않는다.",
+      "sources": [
+        {
+          "name": "성남시 시정소식지 비전성남",
+          "url": "https://snvision.seongnam.go.kr/23043",
+          "publishedAt": "2026-07-09"
+        }
+      ]
+    },
+    {
+      "id": "yatap-additional-station-20260709",
+      "category": "철도",
+      "title": "수서~광주선 도촌·야탑역 추가 신설 검토",
+      "status": "사전타당성조사 용역",
+      "statusAsOf": "2026-07-09",
+      "affectedLegalDongs": [
+        "야탑동"
+      ],
+      "scopeNote": "추가역 위치·노선·역세권 범위 미확정",
+      "fact": "성남시는 수서~광주선 도촌·야탑역 추가 신설을 위한 사전타당성조사 용역이 진행 중이라고 안내했다.",
+      "interpretation": "추가역을 현재 이용 가능한 지하철역으로 표시하지 않는다.",
+      "sources": [
+        {
+          "name": "성남시 시정소식지 비전성남",
+          "url": "https://snvision.seongnam.go.kr/23043",
+          "publishedAt": "2026-07-09"
+        }
+      ]
+    },
+    {
+      "id": "mice-additional-station-20260709",
+      "category": "철도",
+      "title": "신분당선 백현마이스역 신설 검토",
+      "status": "사전타당성조사 용역",
+      "statusAsOf": "2026-07-09",
+      "affectedLegalDongs": [
+        "정자동"
+      ],
+      "scopeNote": "판교역~정자역 사이 검토. 역 위치 확정 아님.",
+      "fact": "성남시는 백현마이스 복합개발과 연계해 신분당선 추가역 신설을 추진하며 사전타당성조사 용역 단계라고 안내했다.",
+      "interpretation": "신설역 확정을 전제로 보행시간·통근시간·가격을 산정하지 않는다.",
+      "sources": [
+        {
+          "name": "성남시 시정소식지 비전성남",
+          "url": "https://snvision.seongnam.go.kr/23043",
+          "publishedAt": "2026-07-09"
+        }
+      ]
+    },
+    {
+      "id": "srt-ori-dongcheon-proposal-20260709",
+      "category": "광역교통",
+      "title": "SRT 오리·동천역 신설 추진안",
+      "status": "국가철도망계획 반영 건의와 연계한 추진안",
+      "statusAsOf": "2026-07-09",
+      "affectedLegalDongs": [
+        "구미동"
+      ],
+      "scopeNote": "오리역 주변 관련 계획 참고. SRT역 위치·신설 승인 미확정.",
+      "fact": "성남시는 수도권 고속선 복복선화의 국가철도망계획 반영과 연계해 오리·동천역 신설을 추진한다고 안내했다.",
+      "interpretation": "현재 SRT 정차역 또는 신설이 확정된 역으로 표시하지 않는다.",
+      "sources": [
+        {
+          "name": "성남시 시정소식지 비전성남",
+          "url": "https://snvision.seongnam.go.kr/23043",
+          "publishedAt": "2026-07-09"
+        }
+      ]
+    },
+    {
+      "id": "daejeang-welfare-20260224",
+      "category": "생활시설",
+      "title": "판교대장 종합사회복지관 기공",
+      "status": "기공식 개최",
+      "statusAsOf": "2026-02-24",
+      "affectedLegalDongs": [
+        "대장동"
+      ],
+      "scopeNote": "대장동631-2번지. 단지별 접근 동선 별도 확인.",
+      "fact": "성남시는 대장동631-2번지의 종합사회복지관 기공식을 개최했다. 수영장·돌봄센터 등을 계획하며 발표 당시 준공 목표는2028년6월이다.",
+      "interpretation": "운영 개시 전 시설이므로 현재 이용 가능한 편의시설로 집계하지 않는다.",
+      "sources": [
+        {
+          "name": "성남시 시정소식지 비전성남",
+          "url": "https://snvision.seongnam.go.kr/22381",
+          "publishedAt": "2026-02-24"
+        }
+      ]
+    },
+    {
+      "id": "pangyowon-road-noise-20261007",
+      "category": "생활위험",
+      "title": "판교원마을1단지 방음대책 청원과 조사",
+      "status": "소음대책 조사 용역·의회 청원 심사",
+      "statusAsOf": "2026-10-07",
+      "affectedLegalDongs": [
+        "판교동"
+      ],
+      "scopeNote": "판교원마을1단지 및 판교로 주변. 다른 단지 소음 사실로 일반화하지 않음.",
+      "fact": "성남시의회 회의록에는 판교원마을1단지 방음터널 청원 심사와 판교로 소음대책 조사 용역의8월27일 착수에 관한 부서 답변이 기록돼 있다.",
+      "interpretation": "민원이 공식 논의된 사실이며 특정 세대의 실제 소음·보상·방음터널 설치 확정을 뜻하지 않는다.",
+      "sources": [
+        {
+          "name": "성남시의회 제313회 도시건설위원회 회의록",
+          "url": "https://www.sncouncil.go.kr/record/recordView.do?key=17d975dd5d67873f311ad89485c801083b78c664fa3a5d524b37233de3dc623e7fd5205abaa3b9ce",
+          "publishedAt": "2026-10-07"
+        }
+      ]
+    }
+  ]
+}

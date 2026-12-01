@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');require('../engine.js');const E=globalThis.RBEngine;
+const t=(date,price,area=59.9,extra={})=>({date,price,area,cancelled:false,tradeType:'중개거래',...extra});
+const rows=[t('2024-01-10',100000),t('2024-11-10',400000),t('2025-01-10',110000),t('2026-02-01',130000),t('2026-04-01',150000),t('2026-06-01',999999,59.9,{cancelled:true}),t('2026-08-01',50000,84.99,{tradeType:'직거래'})];
+assert.equal(E.money(165500),'16억 5,500만원');assert.equal(E.money(160000),'16억원');assert.equal(E.median([2,1,4,3]),2.5);
+let a=E.annual(rows,'59.90',2023,2026);assert.equal(a[0].mean,null);assert.equal(a[3].n,2);assert.equal(a[3].mean,140000);
+assert.equal(E.annual(rows,'84.99',2026,2026)[0].mean,null);assert.equal(E.annual(rows,'84.99',2026,2026,{excludeDirect:false})[0].n,1);
+let l=E.liquidity(rows,'2026-12-01',100,[2024,2025,2026]);assert.equal(l.throughMonth,10);assert.equal(l.periods[0].count,1);assert.equal(l.current,3);assert.equal(l.change,200);assert.equal(l.turnover,3);
+assert.equal(E.liquidity(rows,'2026-12-01',100,[2024,2026]).previous,null);assert.equal(E.liquidity([], '2026-12-01',0,[2025,2026]).change,null);
+assert.equal(E.monthly([], '2026-01','2026-02',['2026-01'])[0].count,0);assert.equal(E.monthly([], '2026-01','2026-02',['2026-01'])[1].count,null);
+assert.equal(E.selected(rows,'59.90',1,'2026-12-01').length,2);assert.equal(E.selected(rows,'all',1,'2026-12-01').length,3);
+assert.deepEqual(E.areas(rows),['59.90','84.99']);console.log('Data engine assertions passed: currency, null years, cancellations, exact areas, direct trades, same-period liquidity, missing vs zero.');
