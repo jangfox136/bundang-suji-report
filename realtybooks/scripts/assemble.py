@@ -10,6 +10,7 @@ from difflib import SequenceMatcher
 import json,re,hashlib,math,statistics
 from itertools import combinations
 from decimal import Decimal,InvalidOperation
+from kb_parser import type_records,public_plans
 ROOT=Path(__file__).resolve().parents[1];DATA=ROOT/'data';SRC=DATA/'sources';BOOKS=DATA/'books';BOOKS.mkdir(parents=True,exist_ok=True)
 NOW=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds')
 DONGS=['분당동','수내동','정자동','서현동','율동','이매동','야탑동','금곡동','궁내동','동원동','구미동','판교동','삼평동','백현동','운중동','대장동','석운동','하산운동']
@@ -272,6 +273,19 @@ for r in hogang.get('rows',[]):
  existing_urls={p['url'] for p in c['plans']};c['plans'] += [p for p in r.get('plans',[]) if p['url'] not in existing_urls]
  c['sources'].append({'name':'호갱노노 공개 단지 원문','url':r['sourceUrl'],'date':r.get('collectedAt')})
 
+kb=read('kb-public.json');kb_mapped=0
+for r in kb.get('rows',[]):
+ if r.get('main',{}).get('매물종별구분')!='01':continue
+ c=match_public(r.get('name',''),r.get('address',''),r.get('legalDong'),num(r.get('households')))
+ if not c:
+  review.append({'category':'kb-unmatched','id':r.get('id'),'name':r.get('name'),'address':r.get('address')});continue
+ kb_mapped+=1;c.setdefault('sourceTypes',[]).extend(type_records(r))
+ c.setdefault('kbRecords',[]).append({'id':r['id'],'name':r['name'],'sourceUrl':r['sourceUrl'],'checkedAt':r['checkedAt'],'saleRegistrationCount':num(r['main'].get('매매건수')),'leaseRegistrationCount':num(r['main'].get('전세건수')),'rentRegistrationCount':num(r['main'].get('월세건수'))})
+ links=[f"https://new.land.naver.com/complexes/{t['naverComplexId']}" for t in type_records(r) if t.get('naverComplexId')]
+ c['providerLinks']=sorted(set(c.get('providerLinks',[])+links))
+ existing_urls={p['url'] for p in c['plans']};c['plans'] += [p for p in public_plans(r) if p['url'] not in existing_urls]
+ c['sources'].append({'name':'KB부동산 공개 단지·평형 자료','url':r['sourceUrl'],'date':r['checkedAt']})
+
 coverage=[];source_total=0;matched=0;unmatched=[]
 for path in sorted(SRC.glob('trades-*.json')):
  d=json.loads(path.read_text(encoding='utf-8'));rows=d.get('rows',[])
@@ -369,11 +383,12 @@ mapped_ids={str(i) for c in complexes for i in c['officialIds']}
 audit.update(officialApartmentIds=len(apt_ids),mappedOfficialApartmentIds=len(apt_ids & mapped_ids),unmappedOfficialApartmentIds=sorted(apt_ids-mapped_ids),exactPlanRecords=sum(sum(p.get('typeMatch')=='exact-source-type-area' for p in c['plans']) for c in complexes),withLivingInsights=sum(bool(c.get('livingInsights')) for c in complexes),withListings=sum(bool(c['listings']) for c in complexes),withPlansMissing=[{'id':c['id'],'name':c['name']} for c in complexes if not c['plans']])
 audit.update(hogangSourceRows=len(hogang.get('rows',[])),hogangMappedRows=hogang_mapped,withPublicCommunitySamples=sum(any(e.get('count',0)>0 for e in c.get('communityEvidence',[])) for c in complexes),publicCommunitySampleCount=sum(sum(e.get('count',0) for e in c.get('communityEvidence',[])) for c in complexes))
 audit['withReviews']=sum(c['reviewEvidence'].get('count',0)>0 or any(e.get('count',0)>0 for e in c.get('communityEvidence',[])) for c in complexes)
+audit.update(kbSourceRows=len(kb.get('rows',[])),kbMappedRows=kb_mapped,withKBTypes=sum(bool(c.get('sourceTypes')) for c in complexes),kbTypeRecords=sum(len(c.get('sourceTypes',[])) for c in complexes))
 write(DATA/'audit.json',audit)
 summaries=[]
 for c in complexes:
  book={**c,'generatedAt':NOW};write(BOOKS/(c['id']+'.json'),book)
- summaries.append({k:v for k,v in c.items() if k not in ['transactions','tradeCoverage','tradeSourceTotal','reviewEvidence','livingInsights','communityEvidence','marketObservations','plans','listings']})
+ summaries.append({k:v for k,v in c.items() if k not in ['transactions','tradeCoverage','tradeSourceTotal','reviewEvidence','livingInsights','communityEvidence','marketObservations','plans','listings','sourceTypes','kbRecords']})
 manifest={'schemaVersion':2,'version':'RealtyBooks 1.0 · Bundang Edition','generatedAt':NOW,'scope':'성남시 분당구 18개 법정동 · 공식 아파트 식별정보와 성남시 공동주택 목록 대조','complexes':summaries,'legalDongs':legal,'adminDongs':[{k:v for k,v in a.items() if k!='rings'} for a in admins],'coverage':{k:v for k,v in audit.items() if k not in ['reviewQueue','unmatchedTrades','missingCoordinates','withPlansMissing']},'sources':[{'name':'성남시 공동주택 현황','url':city.get('source'),'rows':len(city_rows)},{'name':'한국부동산원 단지 식별정보','url':reb.get('source'),'rows':len(reb_rows)},{'name':'K-apt 공개 위치','url':locations.get('source'),'rows':len(locs)},{'name':'국토부 실거래가 공개 자료제공','url':'https://rt.molit.go.kr/pt/xls/xls.do','rows':source_total}]}
 write(DATA/'manifest.json',manifest)
 redirects={**registry_redirects,**id_changes}

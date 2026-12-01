@@ -41,6 +41,7 @@ jobs:
         run: |
           python realtybooks/scripts/refresh_portal.py
           python realtybooks/scripts/collect_hogang_public.py
+          python realtybooks/scripts/collect_kb_public.py
       - name: Validate and package
         run: |
           python realtybooks/scripts/assemble.py
@@ -50,6 +51,7 @@ jobs:
           python realtybooks/scripts/test_portal_parser.py
           python realtybooks/scripts/test_public_stream.py
           python realtybooks/scripts/test_hogang_parser.py
+          python realtybooks/scripts/test_kb_parser.py
           npm install --no-save --package-lock=false jsdom@26
           node realtybooks/tests/routes.test.cjs
           python realtybooks/scripts/build_single.py
