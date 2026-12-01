@@ -20,9 +20,11 @@ url=BASE+'/cmm/file/BOARD/fileDownload.do?key='+str(attachment['seq'])+'&fileNam
 r=s.get(url,headers={'Referer':notice},timeout=180);r.raise_for_status();wb=openpyxl.load_workbook(io.BytesIO(r.content),read_only=True,data_only=True)
 selected=[];headers=None
 for ws in wb:
+ ws.reset_dimensions()
  for row in ws.iter_rows(values_only=True):
   cells=['' if v is None else str(v).strip() for v in row]
-  if headers is None and any('단지명' in x for x in cells) and any('코드' in x for x in cells):headers=cells;continue
+  header_cells=[re.sub(r'\s+','',x) for x in cells]
+  if headers is None and sum(bool(x) for x in cells)>=5 and any('단지명' in x or 'kaptname' in x.lower() for x in header_cells):headers=header_cells;continue
   if headers and any('분당구' in x or '성남분당' in x for x in cells):
    value={k:v for k,v in zip(headers,cells) if k and not re.search('전화|연락|팩스|이메일|담당자',k)};selected.append(value)
 (OUT/'kapt-basic-probe.json').write_text(json.dumps({'sheets':wb.sheetnames,'headers':headers,'selectedCount':len(selected),'fileName':attachment['fileName']},ensure_ascii=False),encoding='utf-8')

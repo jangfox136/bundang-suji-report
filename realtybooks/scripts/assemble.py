@@ -106,6 +106,8 @@ def add(name,address,source,households=None,year=None,approval=None,buildings=No
    group=[c for c in complexes if c['legalDong']==dong and re.sub(r'\d+|블럭|블록|a\d*bl','',norm(c['name']))==base]
    if len(group)>1 and households and sum(c['households'] or 0 for c in group)==households:
     review.append({'category':'kapt-integrated-management-group','name':name,'address':address,'households':households,'complexIds':[c['id'] for c in group]});return None
+ if existing and official_id and existing['officialIds'] and official_id not in existing['officialIds']:
+  existing=None
  if existing:
   if existing not in parcel_index[(dong,parcel)]:parcel_index[(dong,parcel)].append(existing)
   if households and existing['households'] and households!=existing['households']:
@@ -167,7 +169,8 @@ for r in krows:
  elif len(managed)>1 and not single:
   review.append({'category':'kapt-management-scope-review','name':r['name'],'address':r['address'],'households':hh});continue
  elif not managed:
-  globals=[c for c in complexes if c['legalDong']==dong and hh and c['households']==hh and compatible(r['name'],c['name']) and max(SequenceMatcher(None,norm(r['name']),norm(a)).ratio() for a in c['aliases'])>=.8]
+  buildings=set(re.findall(r'\d{3,4}(?=동|[^\d]|$)',r['name']))
+  globals=[c for c in complexes if c['legalDong']==dong and hh and c['households']==hh and compatible(r['name'],c['name']) and (max(SequenceMatcher(None,norm(r['name']),norm(a)).ratio() for a in c['aliases'])>=.8 or bool(buildings & set(re.findall(r'\d{3,4}(?=동|[^\d]|$)',c['name']))))]
   if len(globals)==1:
    c=globals[0];parcel_index[(dong,parcel)].append(c);c['aliases']=sorted(set(c['aliases']+[r['name']]))
  add(r['name'],r['address'],{'name':'K-apt 관리비 공개 단지','url':r.get('source') or kapt.get('source'),'date':r.get('collectedAt') or '2026-12-01'},households=r.get('households'),approval=r.get('approvalDate'),buildings=r.get('buildingCount'),housing='아파트' if same_reb else None)
@@ -175,7 +178,7 @@ for r in krows:
 locations=read('kapt-locations.json');locs=[r for d in locations.get('datasets',[]) for r in d.get('records',[])]
 basics=read('kapt-basics.json');code_matches={}
 for r in basics.get('rows',[]):
- code=next((str(v) for k,v in r.items() if '코드' in k and re.fullmatch(r'A?\d{7,}',str(v))),None)
+ code=next((str(v) for k,v in r.items() if any(x in k.lower() for x in ['코드','단지고유번호','kaptcode']) and re.fullmatch(r'A?\d{7,}',str(v))),None)
  name=next((str(v) for k,v in r.items() if '단지명' in k),None)
  addr=' '.join(str(v) for k,v in r.items() if '주소' in k and v)
  if code and name:

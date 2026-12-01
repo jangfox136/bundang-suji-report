@@ -1,4 +1,4 @@
-name: Verify integrated RealtyBooks release
+name: Verify integrated RealtyBooks release v2
 on:
   push:
     branches: [realtybooks-verified]
@@ -16,6 +16,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Read official K-apt spreadsheet identifiers
+        continue-on-error: true
+        run: |
+          pip install requests openpyxl
+          python realtybooks/scripts/collect_kapt_basics.py
       - name: Assemble and validate integrated sources
         run: |
           python realtybooks/scripts/assemble.py
