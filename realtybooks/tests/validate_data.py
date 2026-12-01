@@ -22,6 +22,12 @@ for c in m['complexes']:
   valid_count+=not t['cancelled']
  assert b['transactionCount']==sum(not t['cancelled'] for t in b['transactions'])
  for l in b['listings']:assert l['price']>0 and l['sourceUrl']
+ for p in b.get('plans',[]):
+  assert p['sourceUrl']
+  assert p['exclusiveArea'] is not None and p['exclusiveArea']>0 or p['exclusiveArea'] is None and p['typeMatch']=='source-labelled-type-sheet'
+  assert not p.get('attachmentUrl','').endswith('fileid=29622765'), 'Known mislabeled source image must not be assigned'
+  if p['url'].startswith('assets/'):
+   target=(ROOT/p['url']).resolve();assert target.is_relative_to((ROOT/'assets').resolve()) and target.is_file()
  type_ids=set()
  for t in b.get('sourceTypes',[]):
   assert t['exclusiveArea']>0 and t['sourceUrl'].startswith('https://kbland.kr/se/c/')
