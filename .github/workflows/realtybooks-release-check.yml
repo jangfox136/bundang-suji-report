@@ -1,4 +1,4 @@
-name: Verify integrated RealtyBooks release v2
+name: Verify integrated RealtyBooks release v3
 on:
   push:
     branches: [realtybooks-verified]

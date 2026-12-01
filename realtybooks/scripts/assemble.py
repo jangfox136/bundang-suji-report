@@ -8,6 +8,7 @@ from datetime import datetime,timezone,timedelta
 from collections import defaultdict,Counter
 from difflib import SequenceMatcher
 import json,re,hashlib,math,statistics
+from itertools import combinations
 ROOT=Path(__file__).resolve().parents[1];DATA=ROOT/'data';SRC=DATA/'sources';BOOKS=DATA/'books';BOOKS.mkdir(parents=True,exist_ok=True)
 NOW=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds')
 DONGS=['분당동','수내동','정자동','서현동','율동','이매동','야탑동','금곡동','궁내동','동원동','구미동','판교동','삼평동','백현동','운중동','대장동','석운동','하산운동']
@@ -78,6 +79,15 @@ def simplify(points,tol=0.000025):
  return [a,b]
 
 complexes=[];review=[];parcel_index=defaultdict(list)
+
+def management_group(members,name,households):
+ target=members[0]
+ target['components']=[{'name':c['name'],'households':c['households'],'officialIds':c['officialIds'],'address':c['address']} for c in members]
+ target['name']=name;target['households']=households;target['aliases']=sorted({a for c in members for a in c['aliases']}|{name});target['officialIds']=list(dict.fromkeys(i for c in members for i in c['officialIds']));target['sources']=[src for c in members for src in c['sources']]
+ removed={c['id'] for c in members[1:]};complexes[:]=[c for c in complexes if c['id'] not in removed]
+ for key,values in parcel_index.items():
+  if any(c['id'] in removed for c in values):parcel_index[key]=list({c['id']:c for c in [target if c['id'] in removed else c for c in values]}.values())
+ return target
 def add(name,address,source,households=None,year=None,approval=None,buildings=None,road=None,housing=None,official_id=None,aliases=()):
  dong,parcel=address_parts(address)
  if dong not in DONGS:return None
@@ -140,6 +150,11 @@ for r in city_rows:
  # Low-rise city records already classified in REB as non-apartments stay in the audit.
  dong,parcel=address_parts(addr);same_reb=[x for x in reb_rows if address_parts(x.get('주소',''))==(dong,parcel)]
  if same_reb and all(x.get('단지종류')!='1' for x in same_reb):continue
+ scope=[c for c in complexes if c['legalDong']==dong and compatible(name,c['name']) and (c in parcel_index.get((dong,parcel),[]) or (road_key(r.get('도로명주소')) and road_key(c.get('roadAddress'))==road_key(r.get('도로명주소'))))]
+ hh=num(r.get('세대수'))
+ if 1<len(scope)<=8 and hh and not any(c['households']==hh for c in scope):
+  groups=[list(group) for n in range(2,len(scope)+1) for group in combinations(scope,n) if sum(c['households'] or 0 for c in group)==hh]
+  if len(groups)==1:management_group(groups[0],name,hh)
  existing=match_public(name,r.get('도로명주소') or addr,dong,num(r.get('세대수')))
  if not existing:existing=match_public(name,addr,dong,num(r.get('세대수')))
  if not existing and (parcel_index.get((dong,parcel)) or (road_key(r.get('도로명주소')) and any(road_key(c.get('roadAddress'))==road_key(r.get('도로명주소')) for c in complexes))):
@@ -182,7 +197,8 @@ for r in basics.get('rows',[]):
  name=next((str(v) for k,v in r.items() if '단지명' in k),None)
  addr=' '.join(str(v) for k,v in r.items() if '주소' in k and v)
  if code and name:
-  c=match_public(name,addr)
+  hh=num(next((v for k,v in r.items() if k=='세대수'),None))
+  c=match_public(name,addr,households=hh)
   if c:code_matches[code]=c
 code_dongs={'4113510100':'분당동','4113510200':'수내동','4113510300':'정자동','4113510400':'율동','4113510500':'서현동','4113510600':'이매동','4113510700':'야탑동','4113510800':'판교동','4113510900':'삼평동','4113511000':'백현동','4113511100':'금곡동','4113511200':'궁내동','4113511300':'동원동','4113511400':'구미동','4113511500':'운중동','4113511600':'대장동','4113511700':'석운동','4113511800':'하산운동'}
 for r in locs:
