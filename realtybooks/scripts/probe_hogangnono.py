@@ -1,7 +1,7 @@
 """Inspect ordinary public neighborhood pages, retaining property links only."""
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
-from urllib.parse import urljoin
+from urllib.parse import urljoin,urlparse
 import requests,json,re,time
 from bs4 import BeautifulSoup
 OUT=Path(__file__).resolve().parents[1]/'data'/'sources'
@@ -12,9 +12,19 @@ for url in ['https://hogangnono.com/region/4113511400/0/apt-list','https://hogan
   r=s.get(url,timeout=40);item={'url':url,'status':r.status_code,'finalUrl':r.url,'bytes':len(r.content)}
   if r.status_code==200:
    soup=BeautifulSoup(r.text,'html.parser');item['title']=soup.title.get_text() if soup.title else None
-   item['aptLinks']=[{'url':urljoin(url,a['href']),'name':a.get_text(' ',strip=True)[:100]} for a in soup.select('a[href]') if re.fullmatch(r'/apt/[A-Za-z0-9]+/?',a['href'])]
+   item['aptLinks']=[{'url':urljoin(url,a['href']),'name':a.get_text(' ',strip=True)[:100]} for a in soup.select('a[href]') if re.match(r'/apt/[A-Za-z0-9]+',urlparse(urljoin(url,a['href'])).path)]
    item['scripts']=[{'id':x.get('id'),'type':x.get('type'),'src':x.get('src'),'size':len(x.get_text())} for x in soup.select('script')]
    item['jsonStructures']=[]
+   hg=soup.find('script',id='__HGNN_DATA__')
+   if hg:
+    data=json.loads(hg.get_text());item['queries']=[]
+    for query in data.get('queryState',{}).get('queries',[]):
+     value=query.get('state',{}).get('data');item['queries'].append({'key':query.get('queryKey'),'dataType':type(value).__name__,'keys':list(value)[:35] if isinstance(value,dict) else None,'count':len(value) if isinstance(value,list) else None})
+    script=next((x.get('src') for x in soup.select('script[src]') if x.get('src','').endswith('/desktop.js')),None)
+    if script and not any(x.get('apiPaths') for x in out):
+     js=s.get(script,timeout=40);js.raise_for_status()
+     paths=sorted(set(re.findall(r'["\'](/(?:api|api2|v[123])[^"\'\s]{0,150})["\']',js.text)))
+     item['apiPaths']=[x for x in paths if any(y in x.lower() for y in ['apt','region','review','search'])][:100]
    for script in soup.select('script[type="application/json"],script[type="application/ld+json"]'):
     try:data=json.loads(script.get_text())
     except ValueError:continue

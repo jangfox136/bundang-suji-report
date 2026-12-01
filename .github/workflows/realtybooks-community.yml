@@ -1,4 +1,4 @@
-name: Inspect public Bundang community property pages
+name: Inspect public Bundang community property pages v2
 on:
   push:
     branches: [realtybooks-community]
