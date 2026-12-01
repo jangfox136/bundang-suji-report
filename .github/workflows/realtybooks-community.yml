@@ -1,4 +1,4 @@
-name: Inspect public KB property routes v8
+name: Inspect public KB property records v9
 on:
   push:
     branches: [realtybooks-community]
