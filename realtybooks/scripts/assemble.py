@@ -239,6 +239,17 @@ for r in portal_rows:
  if not c['households']:c['households']=r.get('households')
  if not c['approvalDate'] and r.get('approvalDate'):c['approvalDate']=r['approvalDate'];c['year']=int(r['approvalDate'][:4])
 
+hogang=read('hogang-public.json');hogang_mapped=0
+for r in hogang.get('rows',[]):
+ c=match_public(r.get('name',''),r.get('address',''),r.get('legalDong'),num(r.get('households')))
+ if not c:
+  review.append({'category':'hogang-unmatched','id':r.get('id'),'name':r.get('name'),'address':r.get('address')});continue
+ hogang_mapped+=1;c['hogangUrl']=r['sourceUrl'];c.setdefault('communityEvidence',[]).append(r.get('reviewEvidence',{}));c.setdefault('marketObservations',[]).append({'provider':'호갱노노',**r.get('marketObservation',{}),'pageUrl':r['sourceUrl']})
+ c['providerLinks']=sorted(set(c.get('providerLinks',[])+r.get('providerLinks',[])))
+ if r.get('coordinates') and not c['coordinates']:c.update(coordinates=r['coordinates'],coordinateSourceName='호갱노노 공개 단지 원문 좌표',coordinateSourceUrl=r['sourceUrl'],coordinateVerifiedAt=r.get('collectedAt'))
+ existing_urls={p['url'] for p in c['plans']};c['plans'] += [p for p in r.get('plans',[]) if p['url'] not in existing_urls]
+ c['sources'].append({'name':'호갱노노 공개 단지 원문','url':r['sourceUrl'],'date':r.get('collectedAt')})
+
 coverage=[];source_total=0;matched=0;unmatched=[]
 for path in sorted(SRC.glob('trades-*.json')):
  d=json.loads(path.read_text(encoding='utf-8'));rows=d.get('rows',[])
@@ -327,11 +338,13 @@ write(DATA/'audit.json',audit)
 apt_ids={str(r.get('단지고유번호','')).strip() for r in reb_rows if r.get('단지종류')=='1'}
 mapped_ids={str(i) for c in complexes for i in c['officialIds']}
 audit.update(officialApartmentIds=len(apt_ids),mappedOfficialApartmentIds=len(apt_ids & mapped_ids),unmappedOfficialApartmentIds=sorted(apt_ids-mapped_ids),exactPlanRecords=sum(sum(p.get('typeMatch')=='exact-source-type-area' for p in c['plans']) for c in complexes),withLivingInsights=sum(bool(c.get('livingInsights')) for c in complexes),withListings=sum(bool(c['listings']) for c in complexes),withPlansMissing=[{'id':c['id'],'name':c['name']} for c in complexes if not c['plans']])
+audit.update(hogangSourceRows=len(hogang.get('rows',[])),hogangMappedRows=hogang_mapped,withPublicCommunitySamples=sum(any(e.get('count',0)>0 for e in c.get('communityEvidence',[])) for c in complexes),publicCommunitySampleCount=sum(sum(e.get('count',0) for e in c.get('communityEvidence',[])) for c in complexes))
+audit['withReviews']=sum(c['reviewEvidence'].get('count',0)>0 or any(e.get('count',0)>0 for e in c.get('communityEvidence',[])) for c in complexes)
 write(DATA/'audit.json',audit)
 summaries=[]
 for c in complexes:
  book={**c,'generatedAt':NOW};write(BOOKS/(c['id']+'.json'),book)
- summaries.append({k:v for k,v in c.items() if k not in ['transactions','tradeCoverage','tradeSourceTotal','reviewEvidence','livingInsights','plans','listings']})
+ summaries.append({k:v for k,v in c.items() if k not in ['transactions','tradeCoverage','tradeSourceTotal','reviewEvidence','livingInsights','communityEvidence','marketObservations','plans','listings']})
 manifest={'schemaVersion':2,'version':'RealtyBooks 1.0 · Bundang Edition','generatedAt':NOW,'scope':'성남시 분당구 18개 법정동 · 공식 아파트 식별정보와 성남시 공동주택 목록 대조','complexes':summaries,'legalDongs':legal,'adminDongs':[{k:v for k,v in a.items() if k!='rings'} for a in admins],'coverage':{k:v for k,v in audit.items() if k not in ['reviewQueue','unmatchedTrades','missingCoordinates','withPlansMissing']},'sources':[{'name':'성남시 공동주택 현황','url':city.get('source'),'rows':len(city_rows)},{'name':'한국부동산원 단지 식별정보','url':reb.get('source'),'rows':len(reb_rows)},{'name':'K-apt 공개 위치','url':locations.get('source'),'rows':len(locs)},{'name':'국토부 실거래가 공개 자료제공','url':'https://rt.molit.go.kr/pt/xls/xls.do','rows':source_total}]}
 write(DATA/'manifest.json',manifest)
 active_ids={c['id'] for c in complexes}

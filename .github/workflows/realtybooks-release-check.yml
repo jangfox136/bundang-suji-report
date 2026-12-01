@@ -1,4 +1,4 @@
-name: Verify integrated RealtyBooks release v4
+name: Verify integrated RealtyBooks release v5
 on:
   push:
     branches: [realtybooks-verified]
@@ -19,7 +19,7 @@ jobs:
       - name: Read official K-apt spreadsheet identifiers
         continue-on-error: true
         run: |
-          pip install requests openpyxl
+          pip install requests openpyxl beautifulsoup4
           python realtybooks/scripts/collect_kapt_basics.py
       - name: Assemble and validate integrated sources
         run: |
@@ -28,6 +28,8 @@ jobs:
           node realtybooks/tests/engine.test.cjs
           python realtybooks/scripts/test_portal_parser.py
           python realtybooks/scripts/test_public_stream.py
+          python realtybooks/scripts/test_hogang_parser.py
+          node realtybooks/tests/registry.test.cjs
       - name: Verify every chapter and interactions
         run: |
           npm install --no-save --package-lock=false jsdom@26

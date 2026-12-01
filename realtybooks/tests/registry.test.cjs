@@ -8,5 +8,5 @@ for(const c of data.complexes){
 for(const [a,b] of [['41135100050374','41135100006257'],['41135100006279','41135100006275'],['41135100006275','41135100006281'],['41135100053682','41135100006267']]){
  assert(owners.has(a)&&owners.has(b));assert.notEqual(owners.get(a),owners.get(b),`Distinct same-parcel complexes merged: ${a} / ${b}`);
 }
-assert.equal(owners.size,209);
-process.stdout.write('Registry regression passed: 209 unique official IDs, distinct same-parcel brands, reconciled management household totals.\n');
+assert.equal(owners.size,data.coverage.officialApartmentIds);
+process.stdout.write(`Registry regression passed: ${owners.size} unique official IDs, distinct same-parcel brands, reconciled management household totals.\n`);
