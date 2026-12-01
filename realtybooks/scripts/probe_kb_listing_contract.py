@@ -3,7 +3,8 @@ from pathlib import Path
 from urllib.parse import urljoin,urlparse
 import requests,json,re
 from bs4 import BeautifulSoup
-OUT=Path(__file__).resolve().parents[1]/'data/sources';s=requests.Session();out=[];urls=set()
+OUT=Path(__file__).resolve().parents[1]/'data/sources';s=requests.Session();s.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)';out=[];urls=set()
+urls.update(['https://kbland.kr/pc.426a2828dca990b33a81.js','https://kbland.kr/chunk-common.426a2828dca990b33a81.js'])
 for url in ['https://kbland.kr/map','https://kbland.kr/se/c/4656']:
  try:
   r=s.get(url,timeout=35,allow_redirects=False);soup=BeautifulSoup(r.text,'html.parser')

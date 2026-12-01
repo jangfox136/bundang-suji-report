@@ -1,4 +1,4 @@
-name: Inspect public KB listing contracts v13
+name: Inspect published listing queries v14
 on:
   push:
     branches: [realtybooks-community]
@@ -16,9 +16,10 @@ jobs:
           python-version: '3.12'
       - run: pip install requests beautifulsoup4
       - run: python -u realtybooks/scripts/probe_kb_listing_contract.py
+      - run: python -u realtybooks/scripts/probe_hogang_market.py
       - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add realtybooks/data/sources/kb-listing-contract.json
+          git add realtybooks/data/sources/kb-listing-contract.json realtybooks/data/sources/hogang-market-probe.json
           git commit -m 'Inspect ordinary public Bundang community property links'
           git push
