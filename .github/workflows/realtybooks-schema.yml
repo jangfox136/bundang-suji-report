@@ -1,4 +1,4 @@
-name: Inspect current public property data schema
+name: Inspect current public property data schema v2
 on:
   push:
     branches: [realtybooks-schema]
@@ -15,10 +15,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests beautifulsoup4
-      - run: python -u realtybooks/scripts/probe_public_documents.py
+      - run: |
+          python -u realtybooks/scripts/probe_public_documents.py
+          python -u realtybooks/scripts/probe_public_market.py
       - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add realtybooks/data/sources/document-structure-probe.json
+          git add realtybooks/data/sources/document-structure-probe.json realtybooks/data/sources/public-market-access.json
           git commit -m 'Inspect data-only public SSR property records'
           git push

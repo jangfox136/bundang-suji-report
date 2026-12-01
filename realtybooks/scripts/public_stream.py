@@ -4,9 +4,13 @@ This is a parser, never JavaScript execution. Calls, constructors, property acce
 and arbitrary expressions are rejected. Only Relay records are returned.
 """
 import json,re
+IDENTIFIER=re.compile(r'[A-Za-z_$][\w$]*')
+REFERENCE=re.compile(r'\$R\[(\d+)\](\s*=)?')
+NUMBER=re.compile(r'-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?')
 class LiteralReader:
  def __init__(self,text):
-  self.text=text;self.assignments={int(m[1]):m.end() for m in re.finditer(r'\$R\[(\d+)\]\s*=',text)};self.cache={};self.ends={};self.active=set();self.steps=0
+  tokens=re.finditer(r'"(?:\\.|[^"\\])*"|\$R\[(\d+)\]\s*=',text)
+  self.text=text;self.assignments={int(m[1]):m.end() for m in tokens if m[1] is not None};self.cache={};self.ends={};self.active=set();self.steps=0
  def reference(self,key,depth):
   if key in self.cache:return self.cache[key]
   if key in self.active:return None
@@ -28,7 +32,7 @@ class LiteralReader:
     if t[i]=='}':return obj,i+1
     if t[i]=='"':key,i=json.JSONDecoder().raw_decode(t,i)
     else:
-     m=re.match(r'[A-Za-z_$][\w$]*',t[i:])
+     m=IDENTIFIER.match(t,i)
      if not m:raise ValueError('Expected literal key')
      key=m[0];i+=len(m[0])
     while t[i].isspace():i+=1
@@ -48,14 +52,14 @@ class LiteralReader:
     if t[i]==']':return array,i+1
     if t[i]!=',':raise ValueError('Expected array comma')
     i+=1
-  ref=re.match(r'\$R\[(\d+)\](\s*=)?',t[i:])
+  ref=REFERENCE.match(t,i)
   if ref:
    key=int(ref[1]);end=i+len(ref[0]);value=self.reference(key,depth)
    if ref[2]:end=self.ends[key]
    return value,end
   for literal,value in [('null',None),('true',True),('false',False),('undefined',None),('void 0',None),('!0',True),('!1',False)]:
    if t.startswith(literal,i):return value,i+len(literal)
-  m=re.match(r'-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?',t[i:])
+  m=NUMBER.match(t,i)
   if m:return json.loads(m[0]),i+len(m[0])
   raise ValueError('Non-data expression rejected')
 

@@ -4,7 +4,7 @@ from datetime import datetime,timezone,timedelta
 from collections import Counter
 import re,json,requests
 from bs4 import BeautifulSoup
-from portal_parser import parse_relay
+from portal_parser import parse_relay,parse_property_page
 OUT=Path(__file__).resolve().parents[1]/'data'/'sources'
 result=[]
 def public_schema(value):
@@ -22,11 +22,11 @@ for url in ['https://realty.daangn.com/complexes/15125522','https://realty.daang
  record_types=Counter(v.get('__typename','unknown') for v in store.values() if isinstance(v,dict))
  property_records=[]
  for k,v in store.items():
-  if isinstance(v,dict) and any(x in str(v.get('__typename','')).lower() for x in ['complex','article','address','coordinate','floorplan','buytrade','danji','pyinfo']):
-   safe={a:b for a,b in v.items() if a in ['__typename','id','originalId','complexId','articleId','latitude','longitude','lat','lng','lon','x','y','area','exclusiveArea','supplyArea','price','name','publicAddress','floor','topFloor','coordinates','coordinate','location','proptierDanji','exclusiveAreaGroups','pyInfos','floorPlanImages','images','imageUrl','floorPlanImageUrl']}
+  if isinstance(v,dict) and any(x in str(v.get('__typename','')).lower() for x in ['complex','article','address','coordinate','floorplan','buytrade','danji','pyinfo','bigpictureimage','kapt']):
+   safe={a:b for a,b in v.items() if a in ['__typename','id','originalId','complexId','articleId','latitude','longitude','lat','lng','lon','x','y','area','exclusiveArea','supplyArea','price','name','publicAddress','floor','topFloor','coordinates','coordinate','location','proptierDanji','exclusiveAreaGroups','pyInfos','floorPlanImages','images','imageUrl','floorPlanImageUrl','basicFloorPlanImage','extFloorPlanImage','ptp','ptpCd','roomCnt','bathCnt','roadAddr','jibunAddr','url']}
    # Never persist review/user/profile records or contact fields.
    property_records.append({'key':k,'keys':list(v),'fields':safe})
-  if len(property_records)>=70:break
+  if len(property_records)>=200:break
  links=sorted(set(a.get('href') for a in s.select('a[href]') if any(x in a.get('href','') for x in ['review','topic','map.naver','kakao'])))
  labels=[]
  for dt in s.select('dt'):
@@ -37,6 +37,7 @@ for url in ['https://realty.daangn.com/complexes/15125522','https://realty.daang
  for sc in s.select('script[type="application/ld+json"]'):
   try:jsonld.append(public_schema(json.loads(sc.get_text())))
   except ValueError:pass
- result.append({'url':url,'scripts':scripts,'streamStructure':structure,'storeRecordCount':len(store),'recordTypes':dict(record_types),'propertyRecords':property_records,'links':links,'labels':labels,'jsonLD':jsonld,'hasMarkers':{k:k in html for k in ['RELAY_STORE','__NEXT_DATA__','__next_f','__remixContext','latitude','longitude','latLng','coordinates','exclusiveArea']}})
+ parsed=parse_property_page(html,url)
+ result.append({'url':url,'parsed':{k:parsed.get(k) for k in ['name','address','coordinates','plans','propertyFacts','households','warnings']},'scripts':scripts,'streamStructure':structure,'storeRecordCount':len(store),'recordTypes':dict(record_types),'propertyRecords':property_records,'links':links,'labels':labels,'jsonLD':jsonld,'hasMarkers':{k:k in html for k in ['RELAY_STORE','__NEXT_DATA__','__next_f','__remixContext','latitude','longitude','latLng','coordinates','exclusiveArea']}})
 (OUT/'document-structure-probe.json').write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 print([(x['url'],x['storeRecordCount'],x['hasMarkers']) for x in result],flush=True)
