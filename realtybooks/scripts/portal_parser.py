@@ -81,7 +81,8 @@ def parse_relay(html: str) -> dict:
     """
     match = re.search(r'window\s*\.\s*RELAY_STORE\s*=', html)
     if not match:
-        return {}
+        from public_stream import relay_records
+        return relay_records(html)
     source = html[match.end():].lstrip()
     if source.startswith('JSON.parse('):
         source = source[len('JSON.parse('):].lstrip()
