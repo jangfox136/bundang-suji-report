@@ -7,3 +7,28 @@ html[data-theme=dark]{--bg:#151e19;--paper:#1c2b23;--ink:#e2ebe4;--green:#8ec3a3
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
 
 .map-svg .admin{cursor:pointer;transition:fill .2s,stroke .2s}.map-svg .admin:hover,.map-svg .admin:focus{fill:var(--sage);stroke:var(--green);stroke-width:2;outline:none}.survey-insights{display:grid;gap:12px;margin:16px 0}.survey-insights .insight h4{margin:0 0 8px}
+
+/* Readable hierarchy and neighborhood-first navigation */
+.hero-map{transform:none;border-width:1px;background:var(--map)}
+.neighborhood-map{width:100%;height:420px;padding:12px 10px 38px;overflow:visible}
+.neighborhood-region g{transform-box:fill-box;transform-origin:center;transition:transform .2s ease,filter .2s ease}
+.neighborhood-region path{fill:var(--sage);stroke:var(--paper);stroke-width:2;stroke-linejoin:round}
+.neighborhood-region.tone-1 path{fill:color-mix(in srgb,var(--green) 22%,var(--paper))}
+.neighborhood-region.tone-2 path{fill:var(--sand)}
+.neighborhood-region.tone-3 path{fill:color-mix(in srgb,var(--green) 12%,var(--paper))}
+.neighborhood-region text{fill:var(--ink);font-family:inherit;font-size:14px;font-weight:700;text-anchor:middle;dominant-baseline:middle;pointer-events:none;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+.neighborhood-region:hover g,.neighborhood-region:focus g{transform:scale(1.06);filter:drop-shadow(0 5px 5px #14392c55)}
+.neighborhood-region:hover path,.neighborhood-region:focus path{fill:var(--green);stroke:var(--gold);stroke-width:3}
+.neighborhood-region:hover text,.neighborhood-region:focus text{fill:var(--paper);stroke:var(--green)}
+.map-svg .marker .marker-label-bg{fill:var(--paper);stroke:var(--green);stroke-width:1.2}
+.map-svg .marker text{font-size:11px;font-weight:800;fill:var(--green);paint-order:normal;stroke:none}
+.map-svg .marker.selected .marker-label-bg,.map-svg .marker:hover .marker-label-bg{fill:var(--green)}
+.map-svg .marker.selected text,.map-svg .marker:hover text{fill:var(--paper)}
+.chapter-heading p{max-width:680px;line-height:1.65}.chapter-heading h2{font-weight:850}
+.content-panel>h3,.chapter-subhead h3{border-left:4px solid var(--green);padding-left:12px}
+.content-panel p{max-width:75ch;line-height:1.75}.fact b{font-size:15px;color:var(--ink)}
+.fact span{font-size:12px}.metric strong{font-weight:800}.insight h3{font-weight:800}
+.content-panel details{border-top:1px solid var(--line);margin-top:18px;padding-top:12px}
+.content-panel summary{font-size:13px;font-weight:700;color:var(--green);cursor:pointer}
+@media(max-width:540px){.neighborhood-map{height:360px}.hero-map-label{font-size:10px;left:10px;bottom:9px}.content-panel p{font-size:13px}.fact b{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.neighborhood-region g{transition:none}}
