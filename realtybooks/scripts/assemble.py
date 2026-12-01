@@ -19,6 +19,15 @@ def norm(s):
  s=re.sub(r'아파트|마을|성남시|분당구|분당|단지','',s or '',flags=re.I).lower()
  s=re.sub(r'^(구미|금곡|정자|야탑|이매|서현|수내|백현|삼평|운중)','',s)
  return re.sub(r'[^가-힣a-z0-9]','',s)
+
+BRANDS=['한진','신화','동아','태영','건영','한성','삼익','롯데','한양','삼성','대림','대우','현대','우성','선경','신성','벽산','쌍용','경향','기산','진덕','동부','코오롱','주공','청구','동문','한라','두산','우방','금성백조','계룡','성원','유천','풍림','신한','한신','라이프','푸르지오','자이','래미안','힐스테이트','더샵','금호','효성','대원','동일','경남']
+def brands(name):
+ out={b for b in BRANDS if b in (name or '')}
+ if '엘지' in (name or '') or 'lg' in (name or '').lower():out.add('LG')
+ return out
+def compatible(a,b):
+ x,y=brands(a),brands(b)
+ return not x or not y or bool(x & y)
 def num(x):
  try:return int(str(x).replace(',','').strip())
  except (ValueError,TypeError):return None
@@ -35,8 +44,11 @@ def match_public(name,address,dong=None,households=None):
  candidates=parcel_index.get((d,p),[]) if p else []
  road=road_key(address)
  if not candidates and road:candidates=[c for c in complexes if road_key(c.get('roadAddress'))==road and (not d or c['legalDong']==d)]
+ candidates=[c for c in candidates if compatible(name,c['name'])]
+ hh=[c for c in candidates if households and c['households']==households]
+ if len(hh)==1:return hh[0]
  if len(candidates)==1:return candidates[0]
- pool=candidates or [c for c in complexes if not d or c['legalDong']==d]
+ pool=candidates or [c for c in complexes if (not d or c['legalDong']==d) and compatible(name,c['name'])]
  scores=sorted([(max(SequenceMatcher(None,norm(name),norm(a)).ratio() for a in c['aliases']),c['id']) for c in pool],reverse=True)
  if scores and scores[0][0]>=(.65 if candidates else .94) and (len(scores)==1 or scores[0][0]-scores[1][0]>.16):
   found=next(c for c in pool if c['id']==scores[0][1])
@@ -71,15 +83,18 @@ def add(name,address,source,households=None,year=None,approval=None,buildings=No
  if dong not in DONGS:return None
  existing=None
  options=parcel_index[(dong,parcel)]
+ options=[c for c in options if compatible(name,c['name'])]
  exact=[c for c in options if norm(name) in {norm(x) for x in c['aliases']}]
  if len(exact)==1:existing=exact[0]
+ hh=[c for c in options if households and c['households']==households]
+ if existing is None and len(hh)==1:existing=hh[0]
  if existing is None and len(options)==1:
   score=SequenceMatcher(None,norm(name),norm(options[0]['name'])).ratio()
-  if score>=.62 or source.get('name')=='한국부동산원 공동주택 단지 식별정보' or (households and households==options[0]['households']):existing=options[0]
+  if score>=.62 or (households and households==options[0]['households']):existing=options[0]
  # Older municipal/K-apt exports retain pre-development parcel numbers. A
  # unique identical road address plus compatible name bridges that change.
  if existing is None and road_key(road):
-  road_matches=[c for c in complexes if c['legalDong']==dong and road_key(c.get('roadAddress'))==road_key(road) and max(SequenceMatcher(None,norm(name),norm(a)).ratio() for a in c['aliases'])>=.65]
+  road_matches=[c for c in complexes if c['legalDong']==dong and compatible(name,c['name']) and road_key(c.get('roadAddress'))==road_key(road) and max(SequenceMatcher(None,norm(name),norm(a)).ratio() for a in c['aliases'])>=.65]
   if len(road_matches)==1:existing=road_matches[0]
  if existing is None and source.get('name')=='K-apt 관리비 공개 단지':
   name_matches=[c for c in complexes if c['legalDong']==dong and norm(name) in {norm(a) for a in c['aliases']} and households==c['households']]
@@ -111,19 +126,26 @@ def add(name,address,source,households=None,year=None,approval=None,buildings=No
 reb=read('reb-complex-identifiers.json');reb_rows=reb.get('rows',[])
 # REB documents kind1 as apartment,2 rowhouse,3 multi-family; retain others in audit.
 city=read('city-current-registry.json',read('city-registry.json'));city_rows=city.get('rows',[])
-for r in city_rows:
- name=r.get('단지명','').strip();addr=r.get('지번주소','')
- # Low-rise city records already classified in REB as non-apartments stay in the audit.
- dong,parcel=address_parts(addr);same_reb=[x for x in reb_rows if address_parts(x.get('주소',''))==(dong,parcel)]
- if same_reb and all(x.get('단지종류')!='1' for x in same_reb):continue
- add(name,addr,{'name':'성남시 공동주택현황','url':city.get('source'),'date':r.get('데이터기준일자')},households=num(r.get('세대수')),buildings=num(r.get('동수')),road=r.get('도로명주소'),housing='아파트' if same_reb else '공동주택 유형 대조')
-
 for r in reb_rows:
  if r.get('단지종류','').strip()!='1':continue
  name=next((r.get(k,'').strip() for k in ['단지명_공시가격','단지명_건축물대장','단지명_도로명주소'] if r.get(k,'').strip()),'이름 확인 필요')
  aliases=[r.get(k,'').strip() for k in ['단지명_공시가격','단지명_건축물대장','단지명_도로명주소'] if r.get(k,'').strip()]
  add(name,r.get('주소',''),{'name':'한국부동산원 공동주택 단지 식별정보','url':reb.get('source'),'date':reb.get('fetchedAt')},households=num(r.get('세대수')),approval=r.get('사용승인일') or None,buildings=num(r.get('동수')),road=r.get('도로명주소'),housing='아파트',official_id=r.get('단지고유번호','').strip(),aliases=aliases)
 
+
+for r in city_rows:
+ name=r.get('단지명','').strip();addr=r.get('지번주소','')
+ # Low-rise city records already classified in REB as non-apartments stay in the audit.
+ dong,parcel=address_parts(addr);same_reb=[x for x in reb_rows if address_parts(x.get('주소',''))==(dong,parcel)]
+ if same_reb and all(x.get('단지종류')!='1' for x in same_reb):continue
+ existing=match_public(name,r.get('도로명주소') or addr,dong,num(r.get('세대수')))
+ if not existing:existing=match_public(name,addr,dong,num(r.get('세대수')))
+ if not existing and (parcel_index.get((dong,parcel)) or (road_key(r.get('도로명주소')) and any(road_key(c.get('roadAddress'))==road_key(r.get('도로명주소')) for c in complexes))):
+  review.append({'category':'city-management-group','name':name,'address':addr,'households':num(r.get('세대수'))});continue
+ if existing:
+  if existing not in parcel_index[(dong,parcel)]:parcel_index[(dong,parcel)].append(existing)
+  existing['aliases']=sorted(set(existing['aliases']+[name]));existing['sources'].append({'name':'성남시 공동주택현황','url':city.get('source'),'date':r.get('데이터기준일자')})
+ else:add(name,addr,{'name':'성남시 공동주택현황','url':city.get('source'),'date':r.get('데이터기준일자')},households=num(r.get('세대수')),buildings=num(r.get('동수')),road=r.get('도로명주소'),housing='아파트' if same_reb else '공동주택 유형 대조')
 
 kapt=read('kapt-registry.json');krows=kapt.get('rows',[])
 if not krows:
@@ -132,6 +154,22 @@ if not krows:
 for r in krows:
  dong,parcel=address_parts(r.get('address',''));same_reb=[x for x in reb_rows if address_parts(x.get('주소',''))==(dong,parcel)]
  if same_reb and all(x.get('단지종류')!='1' for x in same_reb):continue
+ managed=[c for c in parcel_index.get((dong,parcel),[]) if compatible(r['name'],c['name'])]
+ hh=r.get('households');single=[c for c in managed if hh and c['households']==hh]
+ if len(managed)>1 and not single and hh and sum(c['households'] or 0 for c in managed)==hh:
+  # K-apt explicitly identifies the integrated management unit. Preserve the
+  # underlying REB identities as components rather than duplicate its book.
+  target=managed[0];target['components']=[{'name':c['name'],'households':c['households'],'officialIds':c['officialIds'],'address':c['address']} for c in managed]
+  target['name']=r['name'];target['households']=hh;target['aliases']=sorted({a for c in managed for a in c['aliases']}|{r['name']});target['officialIds']=list(dict.fromkeys(i for c in managed for i in c['officialIds']));target['sources']=[src for c in managed for src in c['sources']]
+  removed={c['id'] for c in managed[1:]};complexes[:]=[c for c in complexes if c['id'] not in removed]
+  for key,values in parcel_index.items():
+   if any(c['id'] in removed for c in values):parcel_index[key]=list({c['id']:c for c in [target if c['id'] in removed else c for c in values]}.values())
+ elif len(managed)>1 and not single:
+  review.append({'category':'kapt-management-scope-review','name':r['name'],'address':r['address'],'households':hh});continue
+ elif not managed:
+  globals=[c for c in complexes if c['legalDong']==dong and hh and c['households']==hh and compatible(r['name'],c['name']) and max(SequenceMatcher(None,norm(r['name']),norm(a)).ratio() for a in c['aliases'])>=.8]
+  if len(globals)==1:
+   c=globals[0];parcel_index[(dong,parcel)].append(c);c['aliases']=sorted(set(c['aliases']+[r['name']]))
  add(r['name'],r['address'],{'name':'K-apt 관리비 공개 단지','url':r.get('source') or kapt.get('source'),'date':r.get('collectedAt') or '2026-12-01'},households=r.get('households'),approval=r.get('approvalDate'),buildings=r.get('buildingCount'),housing='아파트' if same_reb else None)
 
 locations=read('kapt-locations.json');locs=[r for d in locations.get('datasets',[]) for r in d.get('records',[])]
@@ -157,9 +195,7 @@ portal=read('portal-complexes.json');portal_rows=portal.get('rows',[])
 for r in portal_rows:
  dong,parcel=address_parts(r.get('address',''));c=match_public(r.get('name',''),r.get('address',''),r.get('legalDong'),r.get('households'))
  if not c:
-  if r.get('housingType')=='아파트' and dong in DONGS:
-   c=add(r['name'],r['address'],{'name':'당근부동산 공개 단지 문서','url':r['sourceUrl'],'date':r['collectedAt']},households=r.get('households'),approval=r.get('approvalDate'),housing='아파트')
-  else:continue
+  review.append({'category':'portal-not-in-official-apartment-registry','id':r.get('id'),'name':r.get('name'),'address':r.get('address')});continue
  if not c:continue
  c['portalId']=str(r['id']);c['portalUrl']=r['sourceUrl'];c['reviewEvidence']=r.get('reviewEvidence');c['plans']=r.get('plans',[]);c['livingInsights']=r.get('livingInsights',[])
  c['propertyFacts']=r.get('propertyFacts',{})
@@ -252,10 +288,19 @@ write(DATA/'geo.json',geo)
 legal=[{'name':d,'complexIds':[c['id'] for c in complexes if c['legalDong']==d]} for d in DONGS]
 audit={'generatedAt':NOW,'citySourceRows':len(city_rows),'rebSourceRows':len(reb_rows),'rebApartmentRows':sum(r.get('단지종류')=='1' for r in reb_rows),'kaptRows':len(krows),'complexes':len(complexes),'coordinateCount':sum(bool(c['coordinates']) for c in complexes),'missingCoordinates':[{'id':c['id'],'name':c['name'],'address':c['address']} for c in complexes if not c['coordinates']],'tradePeriods':coverage,'sourceTradeRows':source_total,'matchedTradeRows':matched,'unmatchedTradeRows':len(unmatched),'reviewQueue':review,'unmatchedTrades':unmatched,'portalComplexes':len(portal_rows),'withPlans':sum(bool(c['plans']) for c in complexes),'withReviews':sum(c['reviewEvidence'].get('count',0)>0 for c in complexes),'observedListings':sum(len(c['listings']) for c in complexes),'legalDongs':len(legal),'administrativeDongs':len(admins)}
 write(DATA/'audit.json',audit)
+apt_ids={str(r.get('단지고유번호','')).strip() for r in reb_rows if r.get('단지종류')=='1'}
+mapped_ids={str(i) for c in complexes for i in c['officialIds']}
+audit.update(officialApartmentIds=len(apt_ids),mappedOfficialApartmentIds=len(apt_ids & mapped_ids),unmappedOfficialApartmentIds=sorted(apt_ids-mapped_ids),exactPlanRecords=sum(sum(p.get('typeMatch')=='exact-source-type-area' for p in c['plans']) for c in complexes),withLivingInsights=sum(bool(c.get('livingInsights')) for c in complexes),withListings=sum(bool(c['listings']) for c in complexes),withPlansMissing=[{'id':c['id'],'name':c['name']} for c in complexes if not c['plans']])
+write(DATA/'audit.json',audit)
 summaries=[]
 for c in complexes:
  book={**c,'generatedAt':NOW};write(BOOKS/(c['id']+'.json'),book)
  summaries.append({k:v for k,v in c.items() if k not in ['transactions','tradeCoverage','tradeSourceTotal','reviewEvidence','livingInsights','plans','listings']})
-manifest={'schemaVersion':2,'version':'RealtyBooks 1.0 · Bundang Edition','generatedAt':NOW,'scope':'성남시 분당구 18개 법정동 · 공식 아파트 식별정보와 성남시 공동주택 목록 대조','complexes':summaries,'legalDongs':legal,'adminDongs':[{k:v for k,v in a.items() if k!='rings'} for a in admins],'coverage':{k:v for k,v in audit.items() if k not in ['reviewQueue','unmatchedTrades','missingCoordinates']},'sources':[{'name':'성남시 공동주택 현황','url':city.get('source'),'rows':len(city_rows)},{'name':'한국부동산원 단지 식별정보','url':reb.get('source'),'rows':len(reb_rows)},{'name':'K-apt 공개 위치','url':locations.get('source'),'rows':len(locs)},{'name':'국토부 실거래가 공개 자료제공','url':'https://rt.molit.go.kr/pt/xls/xls.do','rows':source_total}]}
+manifest={'schemaVersion':2,'version':'RealtyBooks 1.0 · Bundang Edition','generatedAt':NOW,'scope':'성남시 분당구 18개 법정동 · 공식 아파트 식별정보와 성남시 공동주택 목록 대조','complexes':summaries,'legalDongs':legal,'adminDongs':[{k:v for k,v in a.items() if k!='rings'} for a in admins],'coverage':{k:v for k,v in audit.items() if k not in ['reviewQueue','unmatchedTrades','missingCoordinates','withPlansMissing']},'sources':[{'name':'성남시 공동주택 현황','url':city.get('source'),'rows':len(city_rows)},{'name':'한국부동산원 단지 식별정보','url':reb.get('source'),'rows':len(reb_rows)},{'name':'K-apt 공개 위치','url':locations.get('source'),'rows':len(locs)},{'name':'국토부 실거래가 공개 자료제공','url':'https://rt.molit.go.kr/pt/xls/xls.do','rows':source_total}]}
 write(DATA/'manifest.json',manifest)
+active_ids={c['id'] for c in complexes}
+for obsolete in BOOKS.glob('*.json'):
+ if obsolete.stem not in active_ids:
+  assert obsolete.resolve().parent==BOOKS.resolve()
+  obsolete.unlink()
 print(json.dumps({k:v for k,v in audit.items() if k not in ['reviewQueue','unmatchedTrades','missingCoordinates']},ensure_ascii=False))

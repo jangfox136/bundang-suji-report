@@ -45,7 +45,7 @@ function mountMap(container,{dong=null,selected=null,mini=false,admin=null}={}){
  const visible=points=>points.some(p=>p[0]>=base[0]-.02&&p[0]<=base[2]+.02&&p[1]>=base[1]-.02&&p[1]<=base[3]+.02);
  function draw(){
   const layers=[];
-  if(!selected)layers.push(...(geo.admin||[]).filter(f=>!admin||f.name===admin).map(f=>`<path class="admin" data-admin="${esc(f.name)}" role="button" tabindex="0" aria-label="${esc(f.name)} 지도 열기" d="${f.rings.map(r=>path(r,true)).join('')}"/>`));
+  if(!selected)layers.push(...(geo.admin||[]).filter(f=>!admin||f.name===admin).map(f=>`<path class="admin" data-admin="${esc(f.name)}" role="button" tabindex="0" aria-label="${esc(f.name)} 지도 열기" d="${f.rings.map(r=>path(r,true)).join('')}"><title>${esc(f.name)} · 행정동 지도 열기</title></path>`));
   layers.push(...(geo.parks||[]).filter(f=>visible(f.points)).map(f=>`<path class="park" d="${path(f.points,true)}"/>`));
   layers.push(...(geo.water||[]).filter(f=>visible(f.points)).map(f=>`<path class="${f.polygon?'water':'river'}" d="${path(f.points,f.polygon)}" style="stroke-width:${f.polygon?0:f.name?.includes('탄천')?5:2.5}"/>`));
   layers.push(...(geo.roads||[]).filter(f=>visible(f.points)).map(f=>`<path class="road" d="${path(f.points)}" style="stroke-width:${['motorway','trunk','primary'].includes(f.type)?5:f.type==='secondary'?3:1.5}"/>`));

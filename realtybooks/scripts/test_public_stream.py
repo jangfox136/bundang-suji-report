@@ -11,6 +11,10 @@ class StreamTests(unittest.TestCase):
  def test_never_evaluates_expressions(self):
   for text in ['process.exit(1)','new Function("return 1")()','self.fetch("bad")','(()=>{throw 1})()']:
    with self.assertRaises(ValueError):LiteralReader(text).value(0)
+ def test_exact_type_plan_reference_beats_rounded_display(self):
+  text='''<h1>구미동 단지</h1><p>전용 84㎡</p><script id="$tsr-stream-barrier">$R[1]={__id:"Complex:123",__typename:"PropComplex",originalId:"123",name:"단지",proptierDanji:$R[2]={__ref:"danji"}};$R[3]={__id:"danji",__typename:"ProptierDanji",exclusiveAreaGroups:$R[4]={__refs:$R[5]=["group"]}};$R[6]={__id:"group",__typename:"ProptierDanjiAreaGroup",pyInfos:$R[7]={__refs:$R[8]=["type49"]}};$R[9]={__id:"type49",__typename:"ProptierPyInfo",exclusiveArea:49.83,supplyArea:70.54,ptp:"70A",basicFloorPlanImage:"https://example.com/49.png",roomCnt:2,bathCnt:1};</script>'''
+  d=parse_property_page(text,'https://realty.daangn.com/complexes/123')
+  self.assertEqual(d['plans'][0]['exclusiveArea'],49.83);self.assertEqual(d['plans'][0]['typeLabel'],'70A');self.assertEqual(d['plans'][0]['rooms'],2)
  def test_fake_assignments_inside_strings_are_ignored(self):
   text='$R[1]=37;$R[2]="user text $R[1]=999";'
   self.assertEqual(LiteralReader(text).reference(1,0),37)

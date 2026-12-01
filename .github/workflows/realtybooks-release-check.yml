@@ -1,0 +1,40 @@
+name: Verify integrated RealtyBooks release
+on:
+  push:
+    branches: [realtybooks-verified]
+    paths: ['.github/workflows/realtybooks-release-check.yml']
+permissions:
+  contents: write
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Assemble and validate integrated sources
+        run: |
+          python realtybooks/scripts/assemble.py
+          python realtybooks/tests/validate_data.py
+          node realtybooks/tests/engine.test.cjs
+          python realtybooks/scripts/test_portal_parser.py
+          python realtybooks/scripts/test_public_stream.py
+      - name: Verify every chapter and interactions
+        run: |
+          npm install --no-save --package-lock=false jsdom@26
+          node realtybooks/tests/routes.test.cjs
+          python realtybooks/scripts/build_single.py
+      - name: Preserve generated release
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add realtybooks/data realtybooks/RealtyBooks_Bundang.html
+          if ! git diff --cached --quiet; then
+            git commit -m 'Build integrated RealtyBooks release from checked public sources'
+            git push
+          fi
