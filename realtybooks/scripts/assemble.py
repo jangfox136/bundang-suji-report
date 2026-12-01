@@ -16,15 +16,15 @@ def read(name,default=None):
  return json.loads(p.read_text(encoding='utf-8')) if p.exists() else (default if default is not None else {})
 def write(path,data):path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 def norm(s):
- s=re.sub(r'아파트|마을|성남시|분당구|분당|\d+단지','',s or '',flags=re.I).lower()
+ s=re.sub(r'아파트|마을|성남시|분당구|분당|단지','',s or '',flags=re.I).lower()
  s=re.sub(r'^(구미|금곡|정자|야탑|이매|서현|수내|백현|삼평|운중)','',s)
  return re.sub(r'[^가-힣a-z0-9]','',s)
 def num(x):
  try:return int(str(x).replace(',','').strip())
  except (ValueError,TypeError):return None
 def address_parts(address):
- m=re.search(r'([가-힣]+동)\s+(\d+)(?:-(\d+))?',address or '')
- return (m[1],str(int(m[2]))+('-'+str(int(m[3])) if m[3] and int(m[3]) else '')) if m else (None,None)
+ m=re.search(r'([가-힣]+동)\s+(산\s*)?(\d+)(?:-(\d+))?',address or '')
+ return (m[1],('산' if m[2] else '')+str(int(m[3]))+('-'+str(int(m[4])) if m[4] and int(m[4]) else '')) if m else (None,None)
 
 def road_key(address):
  m=re.search(r'([가-힣\d]+(?:로|길)(?:\d+번길)?)\s+(\d+(?:-\d+)?)',address or '')
@@ -76,7 +76,25 @@ def add(name,address,source,households=None,year=None,approval=None,buildings=No
  if existing is None and len(options)==1:
   score=SequenceMatcher(None,norm(name),norm(options[0]['name'])).ratio()
   if score>=.62 or source.get('name')=='한국부동산원 공동주택 단지 식별정보' or (households and households==options[0]['households']):existing=options[0]
+ # Older municipal/K-apt exports retain pre-development parcel numbers. A
+ # unique identical road address plus compatible name bridges that change.
+ if existing is None and road_key(road):
+  road_matches=[c for c in complexes if c['legalDong']==dong and road_key(c.get('roadAddress'))==road_key(road) and max(SequenceMatcher(None,norm(name),norm(a)).ratio() for a in c['aliases'])>=.65]
+  if len(road_matches)==1:existing=road_matches[0]
+ if existing is None and source.get('name')=='K-apt 관리비 공개 단지':
+  name_matches=[c for c in complexes if c['legalDong']==dong and norm(name) in {norm(a) for a in c['aliases']} and households==c['households']]
+  if len(name_matches)==1:existing=name_matches[0]
+  else:
+   # A management complex can encompass separately identified apartment phases.
+   # Retain its source record in the audit rather than create a duplicate book.
+   base=re.sub(r'\d+|블럭|블록|a\d*bl','',norm(name))
+   group=[c for c in complexes if c['legalDong']==dong and re.sub(r'\d+|블럭|블록|a\d*bl','',norm(c['name']))==base]
+   if len(group)>1 and households and sum(c['households'] or 0 for c in group)==households:
+    review.append({'category':'kapt-integrated-management-group','name':name,'address':address,'households':households,'complexIds':[c['id'] for c in group]});return None
  if existing:
+  if existing not in parcel_index[(dong,parcel)]:parcel_index[(dong,parcel)].append(existing)
+  if households and existing['households'] and households!=existing['households']:
+   review.append({'category':'household-count-conflict','name':name,'id':existing['id'],'existing':existing['households'],'incoming':households,'source':source})
   existing['aliases']=sorted(set(existing['aliases']+[name,*aliases]))
   if source not in existing['sources']:existing['sources'].append(source)
   if households and not existing['households']:existing['households']=households
@@ -144,6 +162,7 @@ for r in portal_rows:
   else:continue
  if not c:continue
  c['portalId']=str(r['id']);c['portalUrl']=r['sourceUrl'];c['reviewEvidence']=r.get('reviewEvidence');c['plans']=r.get('plans',[]);c['livingInsights']=r.get('livingInsights',[])
+ c['propertyFacts']=r.get('propertyFacts',{})
  if r.get('coordinates') and not c['coordinates']:c.update(coordinates=r['coordinates'],coordinateSourceName='당근부동산 단지 문서 구조화 좌표',coordinateSourceUrl=r['sourceUrl'],coordinateVerifiedAt=r['collectedAt'])
  if not c['households']:c['households']=r.get('households')
  if not c['approvalDate'] and r.get('approvalDate'):c['approvalDate']=r['approvalDate'];c['year']=int(r['approvalDate'][:4])

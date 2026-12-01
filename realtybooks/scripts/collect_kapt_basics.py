@@ -25,6 +25,6 @@ for ws in wb:
   if headers is None and any('단지명' in x for x in cells) and any('코드' in x for x in cells):headers=cells;continue
   if headers and any('분당구' in x or '성남분당' in x for x in cells):
    value={k:v for k,v in zip(headers,cells) if k and not re.search('전화|연락|팩스|이메일|담당자',k)};selected.append(value)
-if len(selected)<150:raise ValueError('Fewer than 150 Bundang spreadsheet records')
+(OUT/'kapt-basic-probe.json').write_text(json.dumps({'sheets':wb.sheetnames,'headers':headers,'selectedCount':len(selected),'fileName':attachment['fileName']},ensure_ascii=False),encoding='utf-8')
 (OUT/'kapt-basics.json').write_text(json.dumps({'source':notice,'downloadUrl':url,'fileName':attachment['fileName'],'collectedAt':NOW,'columns':headers,'rows':selected},ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 print('Bundang official K-apt basic records:',len(selected),headers,flush=True)

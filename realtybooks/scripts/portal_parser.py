@@ -81,7 +81,8 @@ def parse_relay(html: str) -> dict:
     """
     match = re.search(r'window\s*\.\s*RELAY_STORE\s*=', html)
     if not match:
-        return {}
+        from public_stream import relay_records
+        return relay_records(html)
     source = html[match.end():].lstrip()
     if source.startswith('JSON.parse('):
         source = source[len('JSON.parse('):].lstrip()
@@ -285,7 +286,7 @@ def parse_property_page(html: str, url: str) -> dict:
             'tradeType':None,'plans':[],'listingUrls':[],'nearbyUrls':[],
             'reviewEvidence':{'count':0,'advertisedCount':None,'topics':[],'sourceUrls':[],
                               'method':'현재 단지의 공개 후기 링크별 익명 주제 분류 · 감성·대표성 판정 아님'},
-            'livingInsights':[],'warnings':[]}
+            'livingInsights':[],'propertyFacts':{},'warnings':[]}
     if entity:
         result['name']=entity.get('name') or entity.get('title') or entity.get('displayName')
         for key in ('publicAddress','address','roadAddress','roadNameAddress','jibunAddress'):
@@ -345,7 +346,8 @@ def parse_property_page(html: str, url: str) -> dict:
         # The public Product listing links to its own Apartment/Place entity.
         # Follow that exact @id, never a nearby listing's geo/floor/area.
         linked_id=(ld.get('mainEntity') or {}).get('@id') if isinstance(ld.get('mainEntity'),dict) else None
-        place=next((n for n in ld_nodes if linked_id and n.get('@id')==linked_id),None)
+        linked_nodes=[n for n in ld_nodes if linked_id and n.get('@id')==linked_id]
+        place=max(linked_nodes,key=lambda n:len(n)) if linked_nodes else None
         property_ld=place or ld
         if place:
             result['address']=result['address'] or _address(place.get('address'))
@@ -412,6 +414,27 @@ def parse_property_page(html: str, url: str) -> dict:
         floor=re.search(r'(\d+)\s*층\s*/\s*(\d+)\s*층',body_text)
         if floor:result['floorNumber'],result['topFloor']=int(floor[1]),int(floor[2])
     if result['floorNumber'] is not None:result['floor']=str(result['floorNumber'])+'/'+str(result['topFloor'] or '?')
+    structured_plans=[]
+    if entity and kind=='complex':
+        for danji in _references(store,entity.get('proptierDanji')):
+            if not isinstance(danji,dict):continue
+            for address in _references(store,danji.get('doroAddrs')):
+                if isinstance(address,dict) and address.get('jibunAddr'):result['address']=address['jibunAddr'];break
+            result['propertyFacts']={k:danji[k] for k in ['heatMthd','floorSpaceIdx','buildingCoverage','constructorName','totParkingCnt','hsehParkingCnt','minFloor','maxFloor','heatfuel'] if danji.get(k) is not None}
+            for group in _references(store,danji.get('exclusiveAreaGroups')):
+                if not isinstance(group,dict):continue
+                for info in _references(store,group.get('pyInfos')):
+                    if not isinstance(info,dict):continue
+                    area=_number(info.get('exclusiveArea'))
+                    if not area or area<=0:continue
+                    for field,variant in [('basicFloorPlanImage','기본형'),('extFloorPlanImage','확장형')]:
+                        image=info.get(field);urls=[]
+                        if isinstance(image,str):urls=[image]
+                        for image_record in _references(store,image):
+                            if isinstance(image_record,dict):urls.extend(image_record.get(k) for k in ['url','originalUrl','src','imageUrl'] if isinstance(image_record.get(k),str))
+                        for image_url in urls:
+                            if not image_url.startswith('https://'):continue
+                            structured_plans.append({'url':image_url,'exclusiveArea':area,'supplyArea':_number(info.get('supplyArea')),'typeLabel':str(info.get('ptp') or info.get('ptpCd') or ''),'typeCode':info.get('ptpCd'),'variant':variant,'rooms':_integer(info.get('roomCnt')),'bathrooms':_integer(info.get('bathCnt')),'alt':f'전용 {area}㎡ {variant} 원본 평면도','sourceUrl':source_url,'typeMatch':'exact-source-type-area','rights':'원문 이미지 직접 연결 · 재배포 권한 미확인'})
     reviews={};topic_counts={};listings=set();nearby=set();plans={}
     primary_nodes={id(node) for node in body}
     # Whole-document links are safe only when the target complex ID is explicit.
@@ -435,7 +458,9 @@ def parse_property_page(html: str, url: str) -> dict:
                              'rights':'원문 연결 · 재배포 권한 미확인'}
     result['listingUrls']=sorted(listings)
     result['nearbyUrls']=sorted(nearby)
-    result['plans']=list(plans.values())
+    result['plans']=structured_plans or list(plans.values())
+    if entity and kind=='complex' and not structured_plans:
+        for plan in result['plans']:plan['sourceAreaLabel']=plan['exclusiveArea'];plan['exclusiveArea']=None;plan['typeMatch']='rounded-display-area-unverified'
     result['reviewEvidence']['count']=len(reviews)
     result['reviewEvidence']['sourceUrls']=sorted(reviews)
     result['reviewEvidence']['topics']=[{'topic':topic,'mentions':sum(any(word in snippet for word in words) for snippet in reviews.values()),

@@ -22,11 +22,11 @@ for url in ['https://realty.daangn.com/complexes/15125522','https://realty.daang
  record_types=Counter(v.get('__typename','unknown') for v in store.values() if isinstance(v,dict))
  property_records=[]
  for k,v in store.items():
-  if isinstance(v,dict) and any(x in str(v.get('__typename','')).lower() for x in ['complex','article','address','coordinate','floorplan','buytrade']):
-   safe={a:b for a,b in v.items() if a in ['__typename','id','originalId','complexId','articleId','latitude','longitude','lat','lng','x','y','area','exclusiveArea','supplyArea','price','name','publicAddress','floor','topFloor','coordinates','coordinate','location']}
+  if isinstance(v,dict) and any(x in str(v.get('__typename','')).lower() for x in ['complex','article','address','coordinate','floorplan','buytrade','danji','pyinfo']):
+   safe={a:b for a,b in v.items() if a in ['__typename','id','originalId','complexId','articleId','latitude','longitude','lat','lng','lon','x','y','area','exclusiveArea','supplyArea','price','name','publicAddress','floor','topFloor','coordinates','coordinate','location','proptierDanji','exclusiveAreaGroups','pyInfos','floorPlanImages','images','imageUrl','floorPlanImageUrl','basicFloorPlanImage','extFloorPlanImage','ptp','ptpCd','roomCnt','bathCnt','roadAddr','jibunAddr','url']}
    # Never persist review/user/profile records or contact fields.
    property_records.append({'key':k,'keys':list(v),'fields':safe})
-  if len(property_records)>=30:break
+  if len(property_records)>=200:break
  links=sorted(set(a.get('href') for a in s.select('a[href]') if any(x in a.get('href','') for x in ['review','topic','map.naver','kakao'])))
  labels=[]
  for dt in s.select('dt'):

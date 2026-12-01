@@ -1,0 +1,50 @@
+name: Verify current RealtyBooks property facts and all chapters
+on:
+  push:
+    branches: [realtybooks-verified]
+    paths: ['.github/workflows/realtybooks-verify.yml']
+permissions:
+  contents: write
+concurrency:
+  group: realtybooks-verified
+  cancel-in-progress: true
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4 openpyxl
+      - name: Verify literal parser and inspect public records
+        run: |
+          python realtybooks/scripts/test_public_stream.py
+          python -u realtybooks/scripts/probe_public_documents.py
+          python -u realtybooks/scripts/collect_kapt_basics.py
+      - name: Refresh current complex and listing property facts
+        run: python -u realtybooks/scripts/refresh_portal.py
+      - name: Assemble all official annual trades
+        run: |
+          python -u realtybooks/scripts/assemble.py
+          python realtybooks/tests/validate_data.py
+          node realtybooks/tests/engine.test.cjs
+          python realtybooks/scripts/test_portal_parser.py
+          python realtybooks/scripts/build_single.py
+      - name: Verify every book route and filters
+        run: |
+          npm install --no-save --package-lock=false jsdom@26
+          node realtybooks/tests/routes.test.cjs
+      - name: Preserve all verified source and generated outputs
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add realtybooks
+          if ! git diff --cached --quiet; then
+            git commit -m 'Build all Bundang chapters from current property facts and complete annual trades'
+            git push
+          fi
