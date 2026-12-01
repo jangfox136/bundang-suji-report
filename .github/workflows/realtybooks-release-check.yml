@@ -1,4 +1,4 @@
-name: Verify integrated RealtyBooks release v6
+name: Verify integrated RealtyBooks release v7
 on:
   push:
     branches: [realtybooks-verified]
@@ -29,6 +29,7 @@ jobs:
           python realtybooks/scripts/test_portal_parser.py
           python realtybooks/scripts/test_public_stream.py
           python realtybooks/scripts/test_hogang_parser.py
+          python realtybooks/scripts/test_kb_parser.py
           node realtybooks/tests/registry.test.cjs
       - name: Verify every chapter and interactions
         run: |

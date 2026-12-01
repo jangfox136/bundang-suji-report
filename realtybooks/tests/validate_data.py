@@ -22,6 +22,13 @@ for c in m['complexes']:
   valid_count+=not t['cancelled']
  assert b['transactionCount']==sum(not t['cancelled'] for t in b['transactions'])
  for l in b['listings']:assert l['price']>0 and l['sourceUrl']
+ type_ids=set()
+ for t in b.get('sourceTypes',[]):
+  assert t['exclusiveArea']>0 and t['sourceUrl'].startswith('https://kbland.kr/se/c/')
+  key=(t['providerComplexId'],t['id']);assert key not in type_ids;type_ids.add(key)
+  for count in ['saleRegistrationCount','leaseRegistrationCount','rentRegistrationCount']:
+   assert t[count] is None or isinstance(t[count],int) and t[count]>=0
+  assert 'price' not in t
  assert c['periodStats']==b['periodStats']
 assert valid_count==sum(c['transactionCount'] for c in m['complexes'])
 print('Data integrity passed:',len(ids),'books;',a['sourceTradeRows'],'source trades;',a['matchedTradeRows'],'mapped;',a['unmatchedTradeRows'],'in review')
