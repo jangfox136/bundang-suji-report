@@ -1,0 +1,37 @@
+name: Collect Bundang public sources
+on:
+  push:
+    branches: [realtybooks-bundang]
+    paths: ['realtybooks/scripts/collect_bundang.py', '.github/workflows/realtybooks-collect.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: realtybooks-source-collection
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install requests beautifulsoup4
+      - name: Collect official registry and complete RTMS CSV periods
+        run: python -u realtybooks/scripts/collect_bundang.py registry trades
+      - name: Collect geographic layers
+        run: python -u realtybooks/scripts/collect_bundang.py geo
+      - name: Collect public property pages
+        run: python -u realtybooks/scripts/collect_bundang.py portal
+      - name: Save source checkpoint for review
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add realtybooks/data
+          if ! git diff --cached --quiet; then
+            git commit -m 'Collect Bundang public source checkpoint for validation'
+            git push
+          fi
