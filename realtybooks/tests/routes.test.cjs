@@ -28,6 +28,12 @@ async function go(route){w.location.hash=route;await tick();await tick();const t
  const oneYear=w.document.querySelector('[data-years="1"]');oneYear.click();assert(oneYear.isConnected===false);assert(w.document.querySelector('[data-years="1"]').classList.contains('active'));
  const area=w.document.querySelector('[data-recent-area]:not([data-recent-area="all"])');if(area){const selected=area.dataset.recentArea;area.click();for(const row of w.document.querySelectorAll('#chapter tbody tr')){if(row.children.length===5)assert.equal(row.children[1].textContent,selected+'㎡');}}
  await go('#/search');const input=w.document.querySelector('#global-search');input.value=sample.name;input.dispatchEvent(new w.Event('input'));assert(w.document.querySelector('.search-row'));
+ const labelled=manifest.complexes.find(c=>(books[c.id].plans||[]).some(p=>p.typeMatch==='source-labelled-type-sheet'));
+ if(labelled){
+  await go('#/book/'+labelled.id+'/02');const button=w.document.querySelector('[data-plan-area="source-types"]');assert(button);button.click();
+  assert(w.document.querySelector('.plan-stage img'));assert(!w.document.querySelector('#chapter').textContent.includes('source-types㎡'));
+  assert(w.document.querySelector('#chapter').textContent.includes('소수점 전용면적'));
+ }
  await go('#/sources');assert(w.document.querySelector('#main').textContent.includes(String(audit.sourceTradeRows))||w.document.querySelector('#main').textContent.includes(audit.sourceTradeRows.toLocaleString('ko-KR')));
  assert.deepEqual(errors,[]);process.stdout.write(`Passed ${count} generated-data routes, all complex chapters, dark mode, area/year filters and search.\n`);dom.window.close();
 })().catch(e=>{process.stderr.write(e.stack+'\n'+errors.join('\n'));dom.window.close();process.exitCode=1;});

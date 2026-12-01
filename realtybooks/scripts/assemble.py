@@ -286,6 +286,19 @@ for r in kb.get('rows',[]):
  existing_urls={p['url'] for p in c['plans']};c['plans'] += [p for p in public_plans(r) if p['url'] not in existing_urls]
  c['sources'].append({'name':'KB부동산 공개 단지·평형 자료','url':r['sourceUrl'],'date':r['checkedAt']})
 
+operator_mapped=0
+for filename in ['lh-plans.json','rental-extra-plans.json','operator-verified-plans.json','geps-verified-plans.json','hayan-verified-plans.json']:
+ for r in read(filename).get('rows',[]):
+  c=match_public(r.get('name',''),r.get('address',''))
+  if not c:
+   review.append({'category':'official-plan-unmatched','name':r.get('name'),'address':r.get('address'),'source':filename});continue
+  operator_mapped+=1
+  known={p['url'] for p in c['plans']}
+  for p in r.get('plans',[]):
+   if p.get('attachmentUrl','').endswith('fileid=29622765'):continue
+   if p['url'] not in known:c['plans'].append(p);known.add(p['url'])
+  c['sources'].append({'name':'임대 운영기관 공식 도면 자료','url':r['sourceUrl'],'date':r['checkedAt']})
+
 coverage=[];source_total=0;matched=0;unmatched=[]
 for path in sorted(SRC.glob('trades-*.json')):
  d=json.loads(path.read_text(encoding='utf-8'));rows=d.get('rows',[])
@@ -383,7 +396,8 @@ mapped_ids={str(i) for c in complexes for i in c['officialIds']}
 audit.update(officialApartmentIds=len(apt_ids),mappedOfficialApartmentIds=len(apt_ids & mapped_ids),unmappedOfficialApartmentIds=sorted(apt_ids-mapped_ids),exactPlanRecords=sum(sum(p.get('typeMatch')=='exact-source-type-area' for p in c['plans']) for c in complexes),withLivingInsights=sum(bool(c.get('livingInsights')) for c in complexes),withListings=sum(bool(c['listings']) for c in complexes),withPlansMissing=[{'id':c['id'],'name':c['name']} for c in complexes if not c['plans']])
 audit.update(hogangSourceRows=len(hogang.get('rows',[])),hogangMappedRows=hogang_mapped,withPublicCommunitySamples=sum(any(e.get('count',0)>0 for e in c.get('communityEvidence',[])) for c in complexes),publicCommunitySampleCount=sum(sum(e.get('count',0) for e in c.get('communityEvidence',[])) for c in complexes))
 audit['withReviews']=sum(c['reviewEvidence'].get('count',0)>0 or any(e.get('count',0)>0 for e in c.get('communityEvidence',[])) for c in complexes)
-audit.update(kbSourceRows=len(kb.get('rows',[])),kbMappedRows=kb_mapped,withKBTypes=sum(bool(c.get('sourceTypes')) for c in complexes),kbTypeRecords=sum(len(c.get('sourceTypes',[])) for c in complexes))
+audit.update(kbSourceRows=len(kb.get('rows',[])),kbMappedRows=kb_mapped,withKBTypes=sum(bool(c.get('sourceTypes')) for c in complexes),kbTypeRecords=sum(len(c.get('sourceTypes',[])) for c in complexes),officialOperatorPlanMatches=operator_mapped)
+audit.update(withExactAreaPlans=sum(any(p.get('exclusiveArea') for p in c['plans']) for c in complexes),withLabelledTypePlans=sum(any(p.get('typeMatch')=='source-labelled-type-sheet' for p in c['plans']) for c in complexes))
 write(DATA/'audit.json',audit)
 summaries=[]
 for c in complexes:
