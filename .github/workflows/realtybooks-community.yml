@@ -1,4 +1,4 @@
-name: Inspect public KB property filters v11
+name: Inspect published KB contracts v12
 on:
   push:
     branches: [realtybooks-community]
