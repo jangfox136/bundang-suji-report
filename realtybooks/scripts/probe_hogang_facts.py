@@ -21,17 +21,20 @@ for q in payload['queryState']['queries']:
  d=q['state'].get('data')
  if isinstance(d,dict) and 'apts' in d:
   result.append({'url':region,'structure':structure(d),'propertySample':[{k:v for k,v in x.items() if k in ['id','name','aptName','hash','aptHash','lat','lng','address','local3Code','totalHouseholdCount','kaptCode']} for x in d['apts'][:2]]})
-urls=['https://hogangnono.com/apt/5fy3f']+[f'https://hogangnono.com/api/v2/apts/5fy3f/{route}' for route in ['simple','room-types','items','reviews/summary','reviews']]
+urls=['https://hogangnono.com/apt/5fy3f','https://hogangnono.com/api/apt/5fy3f','https://fin.land.naver.com/','https://m.land.naver.com/']
 for url in urls:
  try:
   r=s.get(url,timeout=40);item={'url':url,'status':r.status_code,'contentType':r.headers.get('Content-Type'),'bytes':len(r.content)}
   if r.status_code==200 and 'json' in r.headers.get('Content-Type',''):
    d=r.json();item['structure']=structure(d)
-   if url.endswith(('room-types','simple')):item['propertySample']=str({k:v for k,v in d.items() if k in ['id','name','lat','lng','address','kaptCode']}) if isinstance(d,dict) else None
+   own=d.get('data',d) if isinstance(d,dict) else {}
+   if isinstance(own,dict):item['propertySample']={k:v for k,v in own.items() if k in ['id','name','lat','lng','address','kaptCode','areas','area_list','areaList','roomTypes']}
   elif r.status_code==200:
    h=BeautifulSoup(r.text,'html.parser').find('script',id='__HGNN_DATA__')
    if h:
-    d=json.loads(h.get_text());item['queries']=[{'key':q.get('queryKey'),'structure':structure(q['state'].get('data'))} for q in d['queryState']['queries']]
+    d=json.loads(h.get_text());item['queries']=[{'structure':structure(q['state'].get('data'))} for q in d['queryState']['queries']];item['propertyStores']={k:structure(v) for k,v in d.get('altState',{}).items() if not re.search('user|runtime|auth|profile|review|comment',k,re.I)}
+   else:
+    soup=BeautifulSoup(r.text,'html.parser');item['title']=soup.title.get_text() if soup.title else None;item['scripts']=[x.get('src') for x in soup.select('script[src]')][:12]
   result.append(item)
  except Exception as e:result.append({'url':url,'error':str(e)[:150]})
  time.sleep(.4)

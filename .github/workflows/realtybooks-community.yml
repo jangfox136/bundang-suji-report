@@ -1,4 +1,4 @@
-name: Inspect public Bundang property fields v3
+name: Inspect public Bundang property fields v4
 on:
   push:
     branches: [realtybooks-community]
