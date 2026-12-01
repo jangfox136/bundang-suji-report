@@ -1,4 +1,4 @@
-name: Collect verified official rental plans v18
+name: Verify remaining operator source images v19
 on:
   push:
     branches: [realtybooks-community]
@@ -15,7 +15,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests beautifulsoup4 pymupdf
-      - run: python -u realtybooks/scripts/collect_lh_plans.py
       - run: python -u realtybooks/scripts/collect_rental_extra.py
       - run: |
           git config user.name 'github-actions[bot]'
