@@ -53,6 +53,8 @@ def match_public(name,address,dong=None,households=None):
  if len(hh)==1:return hh[0]
  if len(candidates)==1:return candidates[0]
  pool=candidates or [c for c in complexes if (not d or c['legalDong']==d) and compatible(name,c['name'])]
+ by_households=[c for c in pool if households and c['households']==households and max(SequenceMatcher(None,norm(name),norm(a)).ratio() for a in c['aliases'])>=.75]
+ if len(by_households)==1:return by_households[0]
  scores=sorted([(max(SequenceMatcher(None,norm(name),norm(a)).ratio() for a in c['aliases']),c['id']) for c in pool],reverse=True)
  if scores and scores[0][0]>=(.65 if candidates else .94) and (len(scores)==1 or scores[0][0]-scores[1][0]>.16):
   found=next(c for c in pool if c['id']==scores[0][1])
@@ -81,13 +83,17 @@ def simplify(points,tol=0.000025):
   i=distances.index(max(distances))+1;return simplify(points[:i+1],tol)[:-1]+simplify(points[i:],tol)
  return [a,b]
 
-complexes=[];review=[];parcel_index=defaultdict(list)
+complexes=[];review=[];parcel_index=defaultdict(list);registry_redirects={}
 
 def management_group(members,name,households):
  target=members[0]
  target['components']=[{'name':c['name'],'households':c['households'],'officialIds':c['officialIds'],'address':c['address']} for c in members]
  target['name']=name;target['households']=households;target['aliases']=sorted({a for c in members for a in c['aliases']}|{name});target['officialIds']=list(dict.fromkeys(i for c in members for i in c['officialIds']));target['sources']=[src for c in members for src in c['sources']]
+ target['plans']=list({p['url']:p for c in members for p in c['plans']}.values())
+ for key in ['portalId','portalUrl','reviewEvidence','propertyFacts','livingInsights']:
+  if not target.get(key):target[key]=next((c[key] for c in members if c.get(key)),target.get(key))
  removed={c['id'] for c in members[1:]};complexes[:]=[c for c in complexes if c['id'] not in removed]
+ for old_id in removed:registry_redirects[old_id]=target['id']
  for key,values in parcel_index.items():
   if any(c['id'] in removed for c in values):parcel_index[key]=list({c['id']:c for c in [target if c['id'] in removed else c for c in values]}.values())
  return target
@@ -193,6 +199,15 @@ for r in krows:
    c=globals[0];parcel_index[(dong,parcel)].append(c);c['aliases']=sorted(set(c['aliases']+[r['name']]))
  add(r['name'],r['address'],{'name':'K-apt 관리비 공개 단지','url':r.get('source') or kapt.get('source'),'date':r.get('collectedAt') or '2026-12-01'},households=r.get('households'),approval=r.get('approvalDate'),buildings=r.get('buildingCount'),housing='아파트' if same_reb else None)
 
+for duplicate in list(complexes):
+ if duplicate['officialIds']:continue
+ matches=[c for c in complexes if c['officialIds'] and c['legalDong']==duplicate['legalDong'] and c['households']==duplicate['households'] and compatible(c['name'],duplicate['name']) and max(SequenceMatcher(None,norm(a),norm(b)).ratio() for a in c['aliases'] for b in duplicate['aliases'])>=.8]
+ if len(matches)==1:
+  target=matches[0];target['previousAddresses']=[target['address']];target['aliases']=sorted(set(target['aliases']+duplicate['aliases']));target['sources']+=duplicate['sources'];target['address']=duplicate['address'];target['roadAddress']=duplicate['roadAddress'] or target['roadAddress'];target['parcel']=duplicate['parcel'];complexes.remove(duplicate)
+  registry_redirects[duplicate['id']]=target['id']
+  for key,values in parcel_index.items():
+   if duplicate in values:parcel_index[key]=list({c['id']:c for c in [target if c is duplicate else c for c in values]}.values())
+
 locations=read('kapt-locations.json');locs=[r for d in locations.get('datasets',[]) for r in d.get('records',[])]
 basics=read('kapt-basics.json');code_matches={}
 for r in basics.get('rows',[]):
@@ -210,6 +225,7 @@ for r in basics.get('rows',[]):
   if canonical:
    duplicates=[c for c in scope if not c['officialIds'] and c['households']==hh]
    for duplicate in duplicates:
+    registry_redirects[duplicate['id']]=canonical['id']
     canonical['aliases']=sorted(set(canonical['aliases']+duplicate['aliases']))
     complexes[:]=[c for c in complexes if c is not duplicate]
     for key,values in parcel_index.items():
@@ -238,6 +254,12 @@ for r in portal_rows:
  if r.get('coordinates') and not c['coordinates']:c.update(coordinates=r['coordinates'],coordinateSourceName='당근부동산 단지 문서 구조화 좌표',coordinateSourceUrl=r['sourceUrl'],coordinateVerifiedAt=r['collectedAt'])
  if not c['households']:c['households']=r.get('households')
  if not c['approvalDate'] and r.get('approvalDate'):c['approvalDate']=r['approvalDate'];c['year']=int(r['approvalDate'][:4])
+
+group_file=DATA/'verified-unit-groups.json'
+for group in json.loads(group_file.read_text(encoding='utf-8')).get('groups',[]) if group_file.exists() else []:
+ members=[c for c in complexes if set(c['officialIds']) & set(group['officialIds'])]
+ if len(members)>1 and sum(c['households'] or 0 for c in members)==group['households']:
+  c=management_group(members,group['name'],group['households']);c['buildingCount']=group.get('buildingCount');c['sources'].append({'name':group['sourceName'],'url':group['sourceUrl'],'date':group['verifiedAt']})
 
 hogang=read('hogang-public.json');hogang_mapped=0
 for r in hogang.get('rows',[]):
@@ -319,6 +341,9 @@ osm=read('osm.json');geo={'source':osm.get('source'),'collectedAt':osm.get('coll
 for f in osm.get('elements',[]):
  tags=f.get('tags',{});name=tags.get('name','');pts=[[round(p['lon'],6),round(p['lat'],6)] for p in f.get('geometry',[])];center=f.get('center') or (f if f.get('lat') else None)
  coord=[center['lon'],center['lat']] if center else None
+ if coord and tags.get('building')=='apartments' and tags.get('addr:street') and tags.get('addr:housenumber'):
+  key=road_key(tags['addr:street']+' '+tags['addr:housenumber']);matches=[c for c in complexes if not c['coordinates'] and road_key(c.get('roadAddress'))==key]
+  if len(matches)==1:matches[0].update(coordinates=coord,coordinateSourceName='OpenStreetMap 동일 도로명 공동주택 건물 위치',coordinateSourceUrl=f"https://www.openstreetmap.org/{f['type']}/{f['id']}",coordinateVerifiedAt=osm.get('collectedAt'))
  if tags.get('highway') and pts:geo['roads'].append({'name':name,'type':tags['highway'],'points':simplify(pts,.000035)})
  elif tags.get('waterway') and pts:geo['water'].append({'name':name,'points':simplify(pts,.000025),'polygon':False})
  elif tags.get('natural')=='water' and pts:geo['water'].append({'name':name,'points':simplify(pts,.000025),'polygon':True})
@@ -331,6 +356,10 @@ for f in osm.get('elements',[]):
   matches=[c for c in complexes if not c['coordinates'] and norm(c['name'])==norm(name)]
   if len(matches)==1:matches[0].update(coordinates=coord,coordinateSourceName='OpenStreetMap 명명 주거구역 중심',coordinateSourceUrl=f"https://www.openstreetmap.org/{f['type']}/{f['id']}",coordinateVerifiedAt=osm.get('collectedAt'))
 write(DATA/'geo.json',geo)
+for c in complexes:
+ if c['coordinates'] and not c['administrativeDong']:
+  matches=[a for a in admins if any(pin_in_ring(c['coordinates'],r) for r in a['rings'])]
+  if len(matches)==1:c['administrativeDong']=matches[0]['name'];matches[0]['complexIds'].append(c['id'])
 
 legal=[{'name':d,'complexIds':[c['id'] for c in complexes if c['legalDong']==d]} for d in DONGS]
 audit={'generatedAt':NOW,'citySourceRows':len(city_rows),'rebSourceRows':len(reb_rows),'rebApartmentRows':sum(r.get('단지종류')=='1' for r in reb_rows),'kaptRows':len(krows),'complexes':len(complexes),'coordinateCount':sum(bool(c['coordinates']) for c in complexes),'missingCoordinates':[{'id':c['id'],'name':c['name'],'address':c['address']} for c in complexes if not c['coordinates']],'tradePeriods':coverage,'sourceTradeRows':source_total,'matchedTradeRows':matched,'unmatchedTradeRows':len(unmatched),'reviewQueue':review,'unmatchedTrades':unmatched,'portalComplexes':len(portal_rows),'withPlans':sum(bool(c['plans']) for c in complexes),'withReviews':sum(c['reviewEvidence'].get('count',0)>0 for c in complexes),'observedListings':sum(len(c['listings']) for c in complexes),'legalDongs':len(legal),'administrativeDongs':len(admins)}
@@ -346,6 +375,14 @@ for c in complexes:
  book={**c,'generatedAt':NOW};write(BOOKS/(c['id']+'.json'),book)
  summaries.append({k:v for k,v in c.items() if k not in ['transactions','tradeCoverage','tradeSourceTotal','reviewEvidence','livingInsights','communityEvidence','marketObservations','plans','listings']})
 manifest={'schemaVersion':2,'version':'RealtyBooks 1.0 · Bundang Edition','generatedAt':NOW,'scope':'성남시 분당구 18개 법정동 · 공식 아파트 식별정보와 성남시 공동주택 목록 대조','complexes':summaries,'legalDongs':legal,'adminDongs':[{k:v for k,v in a.items() if k!='rings'} for a in admins],'coverage':{k:v for k,v in audit.items() if k not in ['reviewQueue','unmatchedTrades','missingCoordinates','withPlansMissing']},'sources':[{'name':'성남시 공동주택 현황','url':city.get('source'),'rows':len(city_rows)},{'name':'한국부동산원 단지 식별정보','url':reb.get('source'),'rows':len(reb_rows)},{'name':'K-apt 공개 위치','url':locations.get('source'),'rows':len(locs)},{'name':'국토부 실거래가 공개 자료제공','url':'https://rt.molit.go.kr/pt/xls/xls.do','rows':source_total}]}
+write(DATA/'manifest.json',manifest)
+redirects={**registry_redirects,**id_changes}
+for old_id in list(redirects):
+ target=redirects[old_id];visited={old_id}
+ while target in redirects and target not in visited:
+  visited.add(target);target=redirects[target]
+ redirects[old_id]=target
+manifest['redirects']={k:v for k,v in redirects.items() if k!=v}
 write(DATA/'manifest.json',manifest)
 active_ids={c['id'] for c in complexes}
 for obsolete in BOOKS.glob('*.json'):
