@@ -9,6 +9,7 @@ from collections import defaultdict,Counter
 from difflib import SequenceMatcher
 import json,re,hashlib,math,statistics
 from itertools import combinations
+from decimal import Decimal,InvalidOperation
 ROOT=Path(__file__).resolve().parents[1];DATA=ROOT/'data';SRC=DATA/'sources';BOOKS=DATA/'books';BOOKS.mkdir(parents=True,exist_ok=True)
 NOW=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds')
 DONGS=['분당동','수내동','정자동','서현동','율동','이매동','야탑동','금곡동','궁내동','동원동','구미동','판교동','삼평동','백현동','운중동','대장동','석운동','하산운동']
@@ -30,8 +31,10 @@ def compatible(a,b):
  x,y=brands(a),brands(b)
  return not x or not y or bool(x & y)
 def num(x):
- try:return int(str(x).replace(',','').strip())
- except (ValueError,TypeError):return None
+ try:
+  value=Decimal(str(x).replace(',','').strip())
+  return int(value) if value.is_finite() and value==value.to_integral_value() else None
+ except (ValueError,TypeError,InvalidOperation):return None
 def address_parts(address):
  m=re.search(r'([가-힣]+동)\s+(산\s*)?(\d+)(?:-(\d+))?',address or '')
  return (m[1],('산' if m[2] else '')+str(int(m[3]))+('-'+str(int(m[4])) if m[4] and int(m[4]) else '')) if m else (None,None)
@@ -198,7 +201,21 @@ for r in basics.get('rows',[]):
  addr=' '.join(str(v) for k,v in r.items() if '주소' in k and v)
  if code and name:
   hh=num(next((v for k,v in r.items() if k=='세대수'),None))
-  c=match_public(name,addr,households=hh)
+  addresses={address_parts(m[0]) for m in re.finditer(r'[가-힣]+동\s+(?:산\s*)?\d+(?:-\d+)?',addr)}
+  road=road_key(r.get('도로명주소',''))
+  scope=[c for c in complexes if compatible(name,c['name']) and ((c['legalDong'],c['parcel']) in addresses or (road and road_key(c.get('roadAddress'))==road))]
+  official=[c for c in scope if c['officialIds']]
+  canonical=next((c for c in official if c['households']==hh),None)
+  if canonical is None and len(official)>1 and hh and sum(c['households'] or 0 for c in official)==hh:canonical=management_group(official,name,hh)
+  if canonical:
+   duplicates=[c for c in scope if not c['officialIds'] and c['households']==hh]
+   for duplicate in duplicates:
+    canonical['aliases']=sorted(set(canonical['aliases']+duplicate['aliases']))
+    complexes[:]=[c for c in complexes if c is not duplicate]
+    for key,values in parcel_index.items():
+     if duplicate in values:parcel_index[key]=list({c['id']:c for c in [canonical if c is duplicate else c for c in values]}.values())
+   c=canonical
+  else:c=match_public(name,r.get('도로명주소',''),households=hh) or match_public(name,addr,households=hh)
   if c:code_matches[code]=c
 code_dongs={'4113510100':'분당동','4113510200':'수내동','4113510300':'정자동','4113510400':'율동','4113510500':'서현동','4113510600':'이매동','4113510700':'야탑동','4113510800':'판교동','4113510900':'삼평동','4113511000':'백현동','4113511100':'금곡동','4113511200':'궁내동','4113511300':'동원동','4113511400':'구미동','4113511500':'운중동','4113511600':'대장동','4113511700':'석운동','4113511800':'하산운동'}
 for r in locs:
