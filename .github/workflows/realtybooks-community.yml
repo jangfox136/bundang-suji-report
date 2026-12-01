@@ -1,0 +1,24 @@
+name: Inspect public Bundang community property pages
+on:
+  push:
+    branches: [realtybooks-community]
+    paths: ['.github/workflows/realtybooks-community.yml']
+permissions:
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4
+      - run: python -u realtybooks/scripts/probe_hogangnono.py
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add realtybooks/data/sources/hogangnono-public-structure.json
+          git commit -m 'Inspect ordinary public Bundang community property links'
+          git push
