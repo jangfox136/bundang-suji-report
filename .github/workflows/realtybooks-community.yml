@@ -1,4 +1,4 @@
-name: Inspect public market request contracts v7
+name: Inspect public KB property routes v8
 on:
   push:
     branches: [realtybooks-community]
@@ -15,10 +15,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests beautifulsoup4
-      - run: python -u realtybooks/scripts/probe_market_contracts.py
+      - run: python -u realtybooks/scripts/probe_kb_public.py
       - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add realtybooks/data/sources/market-contracts-probe.json
+          git add realtybooks/data/sources/kb-public-probe.json
           git commit -m 'Inspect ordinary public Bundang community property links'
           git push
