@@ -1,4 +1,4 @@
-name: Verify integrated RealtyBooks release v8
+name: Verify RealtyBooks neighborhood navigation and readability v9
 on:
   push:
     branches: [realtybooks-verified]

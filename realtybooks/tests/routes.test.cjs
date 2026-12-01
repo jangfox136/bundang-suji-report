@@ -15,6 +15,11 @@ let count=0;
 async function go(route){w.location.hash=route;await tick();await tick();const text=w.document.querySelector('#main').textContent;assert(!text.includes('기록을 불러오지 못했습니다.'),route);assert(!text.includes('자료를 읽는 중 오류'),route);assert(!/undefined|NaN|\bInfinity\b/.test(text),route);count++;}
 (async()=>{
  await tick();await go('#/');assert.equal(w.document.querySelectorAll('.region-tile').length,18);
+ assert.equal(w.document.querySelectorAll('.neighborhood-region').length,22);
+ assert.equal(w.document.querySelectorAll('#home-map .marker').length,0);
+ const neighborhood=w.document.querySelector('.neighborhood-region');await go(neighborhood.getAttribute('href'));assert(w.document.querySelector('#dong-map .map-svg'));
+ await go('#/dong/geumgok');const marker=w.document.querySelector('.marker');assert(marker.querySelector('text').textContent.includes('청솔'));
+ const before=marker.getAttribute('transform');w.document.querySelector('[data-zoom="in"]').click();const after=w.document.querySelector('.marker').getAttribute('transform');assert.notEqual(before,after);assert(after.includes('scale(1.3)'));
  const theme=w.document.querySelector('#theme');theme.click();assert.equal(w.document.documentElement.dataset.theme,'dark');theme.click();assert.equal(w.document.documentElement.dataset.theme,'light');
  await go('#/atlas');assert(w.document.querySelector('.map-svg'));
  for(const d of manifest.legalDongs)await go('#/dong/'+encodeURIComponent(d.name));
