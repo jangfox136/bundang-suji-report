@@ -13,7 +13,9 @@ def count(d):
  return 0
 def acceptable(old,new):
  if not isinstance(new,dict) or new.get('error'):return False
+ if any(x.get('status')=='failed' for x in new.get('sources',{}).values() if isinstance(x,dict)):return False
  a,b=count(old),count(new)
+ if not a and not b and not any(k in new for k in ['rows','elements','features','datasets']):return bool(new)
  return b>=max(1,int(a*.9)) if a else b>0
 def main():
  status={'startedAt':now(),'mode':'script-only-no-model-api','steps':[],'manualReview':['Development interpretations and verified type mappings retain their evidence dates; source changes require review.'],'site':'https://jangfox136.github.io/bundang-suji-report/realtybooks/'}
