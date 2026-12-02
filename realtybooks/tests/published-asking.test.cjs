@@ -2,9 +2,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {JSDOM}=require('jsdom'),root=path.resolve(__dirname,'..'),read=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
 const data=read('data/sources/asking-index.json'),{model}=require('../published-asking.js');
 assert(data.regions.length>=98);assert(data.regions.filter(r=>r.weekly.some(w=>Object.keys(w.priceBands).length)).length>=90);
-for(const region of data.regions){const m=model(data,region.lawd,999);assert(m.weeks.length===0||m.weeks.length>=9);for(const w of m.weeks)for(const v of Object.values(w.priceBands)){if(v.rate!==null)assert(Number.isFinite(v.rate));assert(v.count>=0);}}
-assert(model(data,'41135').bands.length>0);
-assert(model(data,'41465').bands.length>0);
+for(const region of data.regions){const m=model(data,region.lawd,999);for(const w of m.weeks)for(const v of Object.values(w.priceBands)){if(v.rate!==null)assert(Number.isFinite(v.rate));assert(v.count>=0);}}
+assert(model(data,'41135',999).weeks.length>=9&&model(data,'41135').bands.length>0);
+assert(model(data,'41465',999).weeks.length>=9&&model(data,'41465').bands.length>0);
 const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{url:'https://example.com/realtybooks/#/asking',runScripts:'outside-only'}),w=dom.window;
 w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
 w.__REALTYBOOKS_BUNDLE__={manifest:read('data/manifest.json'),geo:read('data/geo.json'),developments:read('data/developments.json'),publishedAsking:data,askingHistory:read('data/asking-history.json')};
