@@ -19,6 +19,18 @@ def validate(data):
     assert (str(band).isdigit() or band=='under4') and isinstance(v['count'],int) and v['count']>=0
     assert v['rate'] is None or isinstance(v['rate'],(int,float)) and math.isfinite(v['rate'])
  return data
+def retain_history(old,new):
+ """Keep older public weeks when a future provider release rotates its window."""
+ prior={r['lawd']:r for r in old['regions']}
+ for region in new['regions']:
+  earlier=prior.get(region['lawd'])
+  if not earlier:continue
+  assert earlier['priceBandVersion']==region['priceBandVersion'],'Methodology changed'
+  weeks={w['weekStart']:w for w in earlier['weekly']}
+  weeks.update({w['weekStart']:w for w in region['weekly']})
+  region['weekly']=[weeks[key] for key in sorted(weeks)]
+  if earlier['asOf']>region['asOf']:region['asOf']=earlier['asOf']
+ return new
 def main():
  data=validate(json.loads(fetch(SOURCE)))
  text=fetch('https://aptsum.kr/shared/regions.mjs')
@@ -32,6 +44,7 @@ def main():
  if dest.exists():
   old=json.loads(dest.read_text());assert data['generatedAt']>=old['generatedAt'],'Older release rejected'
   assert len(data['regions'])>=len(old['regions']),'Reduced coverage rejected'
+  data=retain_history(old,data)
  temp=dest.with_suffix('.tmp');temp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf-8');temp.replace(dest)
  print(json.dumps({'regions':len(data['regions']),'generatedAt':data['generatedAt'],'cells':sum(len(w['priceBands']) for r in data['regions'] for w in r['weekly'])}))
 if __name__=='__main__':main()

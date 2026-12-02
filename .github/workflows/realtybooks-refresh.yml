@@ -28,7 +28,9 @@ jobs:
           python-version: '3.12'
       - run: pip install requests beautifulsoup4 openpyxl pyproj osmium pymupdf
       - name: Test collection rollback
-        run: python realtybooks/scripts/test_daily_refresh.py
+        run: |
+          python realtybooks/scripts/test_daily_refresh.py
+          python realtybooks/scripts/test_asking_index.py
       - name: Refresh configured public sources without model tokens
         run: python -u realtybooks/scripts/daily_refresh.py
       - name: Validate and package
@@ -43,6 +45,8 @@ jobs:
           python realtybooks/scripts/test_kb_parser.py
           npm install --no-save --package-lock=false jsdom@26
           node realtybooks/tests/routes.test.cjs
+          node realtybooks/tests/published-asking.test.cjs
+          node realtybooks/tests/asking-ui.test.cjs
           python realtybooks/scripts/build_single.py
       - name: Save checked data
         run: |
