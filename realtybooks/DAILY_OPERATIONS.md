@@ -1,0 +1,7 @@
+# Daily cloud refresh
+
+GitHub Actions `realtybooks-refresh.yml` performs collection, validation and Pages deployment without any model API. It is scheduled for approximately 06:00 KST; GitHub schedules may be delayed. GPT's daily task reads only `data/daily-status.json` and the latest workflow result, normally using two short connector reads. Do not load individual books, trade exports, raw HTML, full logs or this conversation history to repeat data analysis.
+
+Runbook: check status timestamp and every stage; check workflow completion and Pages deployment. An in-progress run is not failure. Failed/partial steps must remain visible. Read only the failing step's log tail when needed. Never label retained old data as freshly collected. No new data release is distinct from collection failure. On success, return only a short update and site link; on failure report the source, preserved state and required repair. Do not make unrelated root-report edits.
+
+Collectors cover configured official registry/coordinates, K-apt facts, all annual RTMS sale exports, public Daangn/Hogang/KB observations, OSM geography, and configured rental source plans. Invalid, empty or sharply reduced replacements are rolled back. Validators must pass before publication. Development interpretations, source-labelled type mappings, and sources without working collectors are not automatically made current by checking this task. Their evidence dates remain authoritative; additions and semantic updates require review. Coverage is never described as all Naver listings or every discussion.

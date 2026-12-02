@@ -1,15 +1,11 @@
 name: Refresh RealtyBooks public data
 on:
+  schedule:
+    - cron: '0 21 * * *'
   workflow_dispatch:
-    inputs:
-      refresh_trades:
-        description: Refresh official annual trade exports
-        type: boolean
-        default: true
-      refresh_portals:
-        description: Refresh public complex and listing documents
-        type: boolean
-        default: true
+  push:
+    branches: [main]
+    paths: ['.github/workflows/realtybooks-refresh.yml']
 permissions:
   contents: write
   pages: write
@@ -22,7 +18,7 @@ env:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
@@ -30,18 +26,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: pip install requests beautifulsoup4 openpyxl
-      - name: Collect official transactions
-        if: inputs.refresh_trades
-        run: |
-          python realtybooks/scripts/collect_bundang.py trades
-          python -c "import json; d=json.load(open('realtybooks/data/collection-report.json')); assert d['sources']['trades']['status']=='collected', d['sources']['trades']"
-      - name: Refresh public property observations
-        if: inputs.refresh_portals
-        run: |
-          python realtybooks/scripts/refresh_portal.py
-          python realtybooks/scripts/collect_hogang_public.py
-          python realtybooks/scripts/collect_kb_public.py
+      - run: pip install requests beautifulsoup4 openpyxl pyproj osmium pymupdf
+      - name: Test collection rollback
+        run: python realtybooks/scripts/test_daily_refresh.py
+      - name: Refresh configured public sources without model tokens
+        run: python -u realtybooks/scripts/daily_refresh.py
       - name: Validate and package
         run: |
           python realtybooks/scripts/assemble.py
@@ -59,11 +48,17 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add realtybooks/data realtybooks/RealtyBooks_Bundang.html
+          git add realtybooks/data realtybooks/assets realtybooks/RealtyBooks_Bundang.html
           if ! git diff --cached --quiet; then
             git commit -m 'Refresh checked RealtyBooks public data'
             git push
           fi
+      - name: Preserve compact run status
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: realtybooks-daily-status
+          path: realtybooks/data/daily-status.json
   deploy:
     needs: refresh
     runs-on: ubuntu-latest
