@@ -419,3 +419,7 @@ for obsolete in BOOKS.glob('*.json'):
   assert obsolete.resolve().parent==BOOKS.resolve()
   obsolete.unlink()
 print(json.dumps({k:v for k,v in audit.items() if k not in ['reviewQueue','unmatchedTrades','missingCoordinates']},ensure_ascii=False))
+
+# Preserve evidence-dated observations on every daily assembly.
+from snapshot_asking import capture
+capture(ROOT)

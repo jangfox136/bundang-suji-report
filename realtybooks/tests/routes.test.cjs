@@ -9,7 +9,7 @@ const errors=[],console=new VirtualConsole();console.on('jsdomError',e=>errors.p
 const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{url:'https://example.com/realtybooks/',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:console});
 const w=dom.window;w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
-w.__REALTYBOOKS_BUNDLE__={manifest,geo,audit,developments,books};w.eval(fs.readFileSync(path.join(root,'engine.js'),'utf8'));w.eval(fs.readFileSync(path.join(root,'app.js'),'utf8'));
+w.__REALTYBOOKS_BUNDLE__= {manifest,geo,audit,developments,books,askingHistory:read("data/asking-history.json")};w.eval(fs.readFileSync(path.join(root,'engine.js'),'utf8'));w.eval(fs.readFileSync(path.join(root,'asking.js'),'utf8'));w.eval(fs.readFileSync(path.join(root,'app.js'),'utf8'));
 const tick=()=>new Promise(r=>setTimeout(r,2));
 let count=0;
 async function go(route){w.location.hash=route;await tick();await tick();const text=w.document.querySelector('#main').textContent;assert(!text.includes('기록을 불러오지 못했습니다.'),route);assert(!text.includes('자료를 읽는 중 오류'),route);assert(!/undefined|NaN|\bInfinity\b/.test(text),route);count++;}
@@ -39,6 +39,8 @@ async function go(route){w.location.hash=route;await tick();await tick();const t
   assert(w.document.querySelector('.plan-stage img'));assert(!w.document.querySelector('#chapter').textContent.includes('source-types㎡'));
   assert(w.document.querySelector('#chapter').textContent.includes('소수점 전용면적'));
  }
+ await go('#/asking');assert(w.document.querySelector('.asking-table'));assert(w.document.querySelector('#main').textContent.includes('주간 비교 자료 부족'));
+ const select=w.document.querySelector('#asking-weeks');select.value='4';select.dispatchEvent(new w.Event('change'));assert.equal(w.document.querySelectorAll('.asking-table thead th').length,5);
  await go('#/sources');assert(w.document.querySelector('#main').textContent.includes(String(audit.sourceTradeRows))||w.document.querySelector('#main').textContent.includes(audit.sourceTradeRows.toLocaleString('ko-KR')));
  assert.deepEqual(errors,[]);process.stdout.write(`Passed ${count} generated-data routes, all complex chapters, dark mode, area/year filters and search.\n`);dom.window.close();
 })().catch(e=>{process.stderr.write(e.stack+'\n'+errors.join('\n'));dom.window.close();process.exitCode=1;});

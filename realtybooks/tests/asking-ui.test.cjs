@@ -1,0 +1,12 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {JSDOM}=require('jsdom');const root=path.resolve(__dirname,'..');
+const read=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
+const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{url:'https://example.com/#/asking',runScripts:'outside-only'}),w=dom.window;
+w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
+const {monday,dateOf}=require('../asking.js');const week=monday(dateOf(new Date().toISOString())),day=n=>new Date(Date.parse(week+'T00:00:00Z')+n*86400000).toISOString();
+const observation={complexId:'m2',name:'테스트 단지',area:59.98,provider:'테스트 출처',dong:'구미동',sourceUrl:'https://example.com/listing',floorNumber:6,topFloor:15};
+w.__REALTYBOOKS_BUNDLE__={manifest:read('data/manifest.json'),geo:read('data/geo.json'),developments:read('data/developments.json'),askingHistory:{observations:[{...observation,price:100000,checkedAt:day(-7)},{...observation,price:95000,checkedAt:day(0)}]}};
+for(const f of ['engine.js','asking.js','app.js'])w.eval(fs.readFileSync(path.join(root,f),'utf8'));
+const button=w.document.querySelector('[data-asking-cell]');assert(button);assert(button.textContent.includes('-5.0'));button.click();assert(w.document.querySelector('#asking-detail').textContent.includes('테스트 단지'));assert.equal(w.document.querySelector('#asking-detail a').getAttribute('href'),'#/book/m2/04');
+const select=w.document.querySelector('#asking-dong');select.value='금곡동';select.dispatchEvent(new w.Event('change'));assert.equal(w.document.querySelector('[data-asking-cell]'),null);assert.equal(w.document.querySelector('#asking-detail').textContent,'');
+setImmediate(()=>dom.window.close());console.log('Asking filter, populated heatmap and detail navigation passed');
