@@ -203,7 +203,7 @@ async function route(){const version=++routeVersion;const path=(location.hash.sl
  $$('.topbar nav a').forEach(a=>a.classList.toggle('active',a.hash===(location.hash||'#/')));
  if(!path.length){home();document.title='RealtyBooks — 분당의 아파트 교과서';}
  else if(path[0]==='asking-sample'){await observedAskingPage(version);document.title='개별 관측 매물 — RealtyBooks';}
- else if(path[0]==='asking'){await askingPage(version);document.title='금액대별 호가 동향 — RealtyBooks';}
+ else if(path[0]==='asking'){await askingPage(version);document.title='금액대별 최저 호가 변화 — RealtyBooks';}
  else if(path[0]==='atlas'){collection();document.title='분당 전체 아파트 지도 — RealtyBooks';}
  else if(path[0]==='dong'){const key=decodeURIComponent(path[1]||''),dong=Object.keys(dongSlug).find(k=>dongSlug[k]===key)||key;if(!DATA.legalDongs.some(d=>d.name===dong))throw Error('등록된 법정동이 아닙니다.');collection(dong);document.title=dong+' 아파트 지도 — RealtyBooks';}
  else if(path[0]==='admin'){const admin=decodeURIComponent(path[1]||'');collection(null,admin);document.title=admin+' 행정동 지도 — RealtyBooks';}
