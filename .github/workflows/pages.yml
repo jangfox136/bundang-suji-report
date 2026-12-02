@@ -1,4 +1,4 @@
-name: Publish listing report
+name: Publish RealtyBooks
 on:
   push:
     branches: [main]
