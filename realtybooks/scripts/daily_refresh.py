@@ -19,7 +19,7 @@ def acceptable(old,new):
  return b>=max(1,int(a*.9)) if a else b>0
 def main():
  status={'startedAt':now(),'mode':'script-only-no-model-api','steps':[],'manualReview':['Development interpretations and verified type mappings retain their evidence dates; source changes require review.'],'site':'https://jangfox136.github.io/bundang-suji-report/realtybooks/'}
- steps=[('registry',['collect_enrichment.py'],720),('kapt',['collect_kapt_basics.py'],240),('trades',['collect_bundang.py','trades'],900),('daangn',['refresh_portal.py'],900),('hogang',['collect_hogang_public.py'],600),('kb',['collect_kb_public.py'],600),('map',['collect_geo_extract.py'],900),('lh-plans',['collect_lh_plans.py'],600),('rental-plans',['collect_rental_extra.py'],360),('hayan-plan',['collect_hayan_plan.py'],180)]
+ steps=[('asking-index',['collect_asking_index.py'],120),('registry',['collect_enrichment.py'],720),('kapt',['collect_kapt_basics.py'],240),('trades',['collect_bundang.py','trades'],900),('daangn',['refresh_portal.py'],900),('hogang',['collect_hogang_public.py'],600),('kb',['collect_kb_public.py'],600),('map',['collect_geo_extract.py'],900),('lh-plans',['collect_lh_plans.py'],600),('rental-plans',['collect_rental_extra.py'],360),('hayan-plan',['collect_hayan_plan.py'],180)]
  for name,args,timeout in steps:
   before={p:p.read_bytes() for p in SRC.glob('*') if p.is_file() and p.suffix in ['.json','.geojson']};row={'name':name,'checkedAt':now(),'restored':[]}
   try:

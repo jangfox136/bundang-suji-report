@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {JSDOM}=require('jsdom'),root=path.resolve(__dirname,'..'),read=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
+const data=read('data/sources/asking-index.json'),{model}=require('../published-asking.js');
+assert.equal(data.regions.length,98);assert.equal(data.regions.filter(r=>r.weekly.some(w=>Object.keys(w.priceBands).length)).length,90);
+for(const region of data.regions){const m=model(data,region.lawd,999);assert([0,9].includes(m.weeks.length));for(const w of m.weeks)for(const v of Object.values(w.priceBands)){assert(Number.isFinite(v.rate));assert(v.count>0);}}
+assert.equal(model(data,'41135').weeks.at(-1).priceBands['10'].rate,0.8913549470824985);
+assert.equal(model(data,'41465').weeks.at(-1).priceBands['11'].count,41);
+const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{url:'https://example.com/realtybooks/#/asking',runScripts:'outside-only'}),w=dom.window;
+w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
+w.__REALTYBOOKS_BUNDLE__={manifest:read('data/manifest.json'),geo:read('data/geo.json'),developments:read('data/developments.json'),publishedAsking:data,askingHistory:read('data/asking-history.json')};
+for(const f of ['engine.js','asking.js','published-asking.js','app.js'])w.eval(fs.readFileSync(path.join(root,f),'utf8'));
+(async()=>{await new Promise(r=>setTimeout(r,10));
+assert(w.document.querySelector('#published-result').textContent.includes('분당구'));
+assert(w.document.querySelectorAll('[data-index-cell]').length>100);
+w.document.querySelector('[data-quick="41465"]').click();assert(w.document.querySelector('#published-result').textContent.includes('수지구'));
+const select=w.document.querySelector('#index-weeks');select.value='999';select.dispatchEvent(new w.Event('change'));assert.equal(w.document.querySelectorAll('.asking-table thead th').length,10);
+w.document.querySelector('[data-index-cell]').click();assert(w.document.querySelector('#published-detail').textContent.includes('비교'));
+const province=w.document.querySelector('#index-province');province.value='서울';province.dispatchEvent(new w.Event('change'));assert(w.document.querySelector('#index-region').options.length===25);
+w.location.hash='#/asking-sample';await new Promise(r=>setTimeout(r,20));assert(w.document.querySelector('#asking-current tbody tr'));assert(w.document.querySelector('#asking-current').textContent.includes('97건'));
+console.log('98 regions, 9 comparison weeks, exact rates, quick filters, detail and 97 current listings passed');dom.window.close();})().catch(e=>{console.error(e);dom.window.close();process.exitCode=1;});

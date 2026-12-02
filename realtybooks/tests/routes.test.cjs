@@ -39,7 +39,7 @@ async function go(route){w.location.hash=route;await tick();await tick();const t
   assert(w.document.querySelector('.plan-stage img'));assert(!w.document.querySelector('#chapter').textContent.includes('source-types㎡'));
   assert(w.document.querySelector('#chapter').textContent.includes('소수점 전용면적'));
  }
- await go('#/asking');assert(w.document.querySelector('.asking-table'));assert(w.document.querySelector('#main').textContent.includes('주간 비교 자료 부족'));
+ await go('#/asking-sample');assert(w.document.querySelector('.asking-table'));assert(w.document.querySelector('#main').textContent.includes('주간 비교 자료 부족'));
  const select=w.document.querySelector('#asking-weeks');select.value='4';select.dispatchEvent(new w.Event('change'));assert.equal(w.document.querySelectorAll('.asking-table thead th').length,5);
  await go('#/sources');assert(w.document.querySelector('#main').textContent.includes(String(audit.sourceTradeRows))||w.document.querySelector('#main').textContent.includes(audit.sourceTradeRows.toLocaleString('ko-KR')));
  assert.deepEqual(errors,[]);process.stdout.write(`Passed ${count} generated-data routes, all complex chapters, dark mode, area/year filters and search.\n`);dom.window.close();

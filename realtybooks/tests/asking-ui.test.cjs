@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');const root=path.resolve(__dirname,'..');
 const read=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
-const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{url:'https://example.com/#/asking',runScripts:'outside-only'}),w=dom.window;
+const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{url:'https://example.com/#/asking-sample',runScripts:'outside-only'}),w=dom.window;
 w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
 const {monday,dateOf}=require('../asking.js');const week=monday(dateOf(new Date().toISOString())),day=n=>new Date(Date.parse(week+'T00:00:00Z')+n*86400000).toISOString();
 const observation={complexId:'m2',name:'테스트 단지',area:59.98,provider:'테스트 출처',dong:'구미동',sourceUrl:'https://example.com/listing',floorNumber:6,topFloor:15};
