@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from collections import Counter, defaultdict
 import json, re, time
 ROOT=Path(__file__).resolve().parents[1]
+DEADLINE=float('inf')
 def num(x):
  try:
   n=Decimal(str(x).replace(',',''));return float(n) if n.is_finite() and n>0 else None
@@ -21,6 +22,7 @@ def normalize(a,stamp):
 def collect(cid,session,stamp):
  rows={};pages=[];seen=set()
  for page in range(1,1001):
+  if time.monotonic()>DEADLINE:return list(rows.values()),False,pages,'run time budget exhausted'
   url=f'https://new.land.naver.com/api/articles/complex/{cid}'
   r=session.get(url,params={'realEstateType':'APT','tradeType':'A1','order':'prc','page':page},timeout=25)
   pages.append({'url':r.url,'status':r.status_code,'checkedAt':stamp})
@@ -39,6 +41,8 @@ def collect(cid,session,stamp):
  return list(rows.values()),False,pages,'pagination limit'
 def main():
  import requests
+ global DEADLINE
+ DEADLINE=time.monotonic()+180
  stamp=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds');date=stamp[:10]
  manifest=json.loads((ROOT/'data/manifest.json').read_text());books=[json.loads((ROOT/'data/books'/f"{c['id']}.json").read_text()) for c in manifest['complexes']]
  owners=defaultdict(set)
@@ -46,14 +50,18 @@ def main():
   for t in b.get('sourceTypes',[]):
    if t.get('naverComplexId'):owners[str(t['naverComplexId'])].add(b['id'])
  session=requests.Session();session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
- results={};halt=False
+ results={};halt=False;failures=0
  for cid,ids in owners.items():
   if len(ids)>1:results[cid]=([],False,[],'merged-complex ownership unresolved');continue
+  if time.monotonic()>DEADLINE:halt=True
   if halt:results[cid]=([],False,[],'not attempted after service access limit');continue
   try:
    results[cid]=collect(cid,session,stamp)
    if results[cid][3]=='access-limited':halt=True
-  except Exception as e:results[cid]=([],False,[],str(e)[:200])
+  except Exception as e:
+   results[cid]=([],False,[],str(e)[:200]);failures+=1
+   if failures>=3:halt=True
+  print(json.dumps({'complex':cid,'complete':results[cid][1],'error':results[cid][3]}),flush=True)
   time.sleep(1)
  rows=[];audits=[]
  for b in books:
