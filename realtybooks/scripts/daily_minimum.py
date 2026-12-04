@@ -1,0 +1,92 @@
+"""Daily full-scope attempt; never promote partial listing samples to a census."""
+from pathlib import Path
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal, InvalidOperation
+from collections import Counter, defaultdict
+import json, re, time
+ROOT=Path(__file__).resolve().parents[1]
+def num(x):
+ try:
+  n=Decimal(str(x).replace(',',''));return float(n) if n.is_finite() and n>0 else None
+ except (InvalidOperation,TypeError,ValueError):return None
+def normalize(a,stamp):
+ floor=str(a.get('floorInfo','')).split('/')[0]
+ area=num(a.get('area2'));price=num(a.get('dealOrWarrantPrc'))
+ # Naver textual 억 prices must be parsed explicitly, never as bare numbers.
+ raw=str(a.get('dealOrWarrantPrc','')).replace(',','').replace(' ','')
+ if '억' in raw:
+  bits=raw.split('억');price=(num(bits[0]) or 0)*10000+(num(bits[1]) or 0)
+ if a.get('tradeTypeCode')!='A1' or not area or not price or not price.is_integer():return None
+ return {'id':str(a.get('articleNo','')),'area':area,'price':int(price),'floor':int(floor) if re.fullmatch(r'\d+',floor) else None,'building':a.get('buildingName'),'direction':a.get('direction'),'type':a.get('areaName'),'checkedAt':stamp,'sourceUrl':'https://new.land.naver.com/complexes?articleNo='+str(a.get('articleNo','')),'provider':'네이버부동산'}
+def collect(cid,session,stamp):
+ rows={};pages=[];seen=set()
+ for page in range(1,1001):
+  url=f'https://new.land.naver.com/api/articles/complex/{cid}'
+  r=session.get(url,params={'realEstateType':'APT','tradeType':'A1','order':'prc','page':page},timeout=25)
+  pages.append({'url':r.url,'status':r.status_code,'checkedAt':stamp})
+  if r.status_code in (401,403,429):return [],False,pages,'access-limited'
+  r.raise_for_status();body=r.json()
+  if not isinstance(body.get('articleList'),list) or not isinstance(body.get('isMoreData'),bool):raise ValueError('Unrecognized pagination response')
+  ids=tuple(str(a.get('articleNo')) for a in body['articleList'])
+  if ids in seen and body['isMoreData']:raise ValueError('Repeated page')
+  seen.add(ids)
+  for a in body['articleList']:
+   v=normalize(a,stamp)
+   if v and v['id']:rows[v['id']]=v
+   else:return list(rows.values()),False,pages,'unparsed sale record'
+  if not body['isMoreData']:return list(rows.values()),True,pages,None
+  time.sleep(1)
+ return list(rows.values()),False,pages,'pagination limit'
+def main():
+ import requests
+ stamp=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds');date=stamp[:10]
+ manifest=json.loads((ROOT/'data/manifest.json').read_text());books=[json.loads((ROOT/'data/books'/f"{c['id']}.json").read_text()) for c in manifest['complexes']]
+ owners=defaultdict(set)
+ for b in books:
+  for t in b.get('sourceTypes',[]):
+   if t.get('naverComplexId'):owners[str(t['naverComplexId'])].add(b['id'])
+ session=requests.Session();session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
+ results={};halt=False
+ for cid,ids in owners.items():
+  if len(ids)>1:results[cid]=([],False,[],'merged-complex ownership unresolved');continue
+  if halt:results[cid]=([],False,[],'not attempted after service access limit');continue
+  try:
+   results[cid]=collect(cid,session,stamp)
+   if results[cid][3]=='access-limited':halt=True
+  except Exception as e:results[cid]=([],False,[],str(e)[:200])
+  time.sleep(1)
+ rows=[];audits=[]
+ for b in books:
+  types=b.get('sourceTypes',[]);groups={int(t['exclusiveArea']) for t in types if num(t.get('exclusiveArea'))}
+  groups.update(int(t['area']) for t in b.get('transactions',[]) if num(t.get('area')))
+  groups.update(int(t['exclusiveArea']) for t in b.get('plans',[]) if num(t.get('exclusiveArea')))
+  cids=sorted({str(t['naverComplexId']) for t in types if t.get('naverComplexId')})
+  observed=[];complete=bool(cids);reasons=[]
+  for cid in cids:
+   vals,ok,pages,error=results[cid];observed.extend(vals);complete &= ok
+   audits.append({'complexId':b['id'],'providerComplexId':cid,'pages':pages,'complete':ok,'error':error})
+   if error:reasons.append(error)
+  # Low/medium/high floor labels can contain first floor: exclude from minimum
+  # and invalidate any assertion of a verified minimum for their area group.
+  for area in sorted(groups) if groups else [None]:
+   allarea=[v for v in observed if int(v['area'])==area]
+   eligible={v['id']:v for v in allarea if v['floor'] and v['floor']>=2}
+   ok=complete and not any(v['floor'] is None for v in allarea)
+   winner=min(eligible.values(),key=lambda x:x['price'],default=None)
+   rows.append({'complexId':b['id'],'name':b['name'],'dong':b['legalDong'],'areaGroup':area,'types':[{k:t.get(k) for k in ['exclusiveArea','supplyArea','typeLabel','provider','sourceUrl']} for t in types if int(t['exclusiveArea'])==area],'minimum':winner['price'] if ok and winner else None,'sampleMinimum':winner['price'] if winner else None,'eligibleCount':len(eligible),'complete':ok,'status':'verified' if ok and winner else 'no-eligible-listings' if ok else 'unconfirmed','reason':'; '.join(reasons) or ('area/floor/mapping unavailable' if not ok else ''),'checkedAt':stamp,'winner':winner,'listings':list(eligible.values())})
+ dest=ROOT/'data/daily-minimum.json';old=json.loads(dest.read_text()) if dest.exists() else {'days':[]}
+ existing=next((d for d in old['days'] if d['date']==date),None)
+ if existing:
+  prior={(r['complexId'],r['areaGroup']):r for r in existing['rows']}
+  for i,r in enumerate(rows):
+   p=prior.get((r['complexId'],r['areaGroup']))
+   if p and p['complete'] and not r['complete']:rows[i]={**p,'latestAttemptAt':stamp,'latestAttemptError':r['reason']}
+ day={'date':date,'checkedAt':stamp,'complexCount':len(books),'verifiedRows':sum(r['complete'] for r in rows),'rows':rows,'audit':audits}
+ old['days']=[d for d in old['days'] if d['date']!=date]+[day];old['days'].sort(key=lambda d:d['date'])
+ old.update(schemaVersion=1,scope='성남시 분당구 전체 등록 단지 · 전체 전용 정수㎡ · 매매 · 확인층 2층 이상 · 가격 상한 없음',method='전용 소수점 버림. A/B 합산. 출처별 매물번호 중복 제거. 통합단지 귀속 불명·층 불명·조회 실패는 전수 최저 미확인. 과거 정상 관측의 날짜를 갱신하지 않음.')
+ tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(old,ensure_ascii=False,separators=(',',':')));tmp.replace(dest)
+ statuspath=ROOT/'data/daily-status.json';status=json.loads(statuspath.read_text())
+ status['steps'].append({'name':'daily-minimum','checkedAt':stamp,'status':'success' if all(r['complete'] for r in rows) else 'partial','verifiedRows':day['verifiedRows'],'totalRows':len(rows),'complexCount':len(books),'accessLimited':halt})
+ if not all(r['complete'] for r in rows):status['status']='partial'
+ statuspath.write_text(json.dumps(status,ensure_ascii=False));print(json.dumps(status['steps'][-1]))
+if __name__=='__main__':main()

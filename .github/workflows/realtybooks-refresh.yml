@@ -36,6 +36,8 @@ jobs:
       - name: Validate and package
         run: |
           python realtybooks/scripts/assemble.py
+          python realtybooks/scripts/test_daily_minimum.py
+          python -u realtybooks/scripts/daily_minimum.py
           python realtybooks/tests/validate_data.py
           node realtybooks/tests/engine.test.cjs
           node realtybooks/tests/registry.test.cjs

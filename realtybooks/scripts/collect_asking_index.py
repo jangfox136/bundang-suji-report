@@ -29,7 +29,7 @@ def retain_history(old,new):
   weeks={w['weekStart']:w for w in earlier['weekly']}
   weeks.update({w['weekStart']:w for w in region['weekly']})
   region['weekly']=[weeks[key] for key in sorted(weeks)]
-  if earlier['asOf']>region['asOf']:region['asOf']=earlier['asOf']
+  if earlier.get('asOf') and (not region.get('asOf') or earlier['asOf']>region['asOf']):region['asOf']=earlier['asOf']
  return new
 def main():
  data=validate(json.loads(fetch(SOURCE)))
