@@ -24,7 +24,7 @@ def collect(cid,session,stamp):
  for page in range(1,1001):
   if time.monotonic()>DEADLINE:return list(rows.values()),False,pages,'run time budget exhausted'
   url=f'https://new.land.naver.com/api/articles/complex/{cid}'
-  r=session.get(url,params={'realEstateType':'APT','tradeType':'A1','order':'prc','page':page},timeout=25)
+  r=session.get(url,params={'realEstateType':'APT','tradeType':'A1','order':'prc','page':page},timeout=(10,60))
   pages.append({'url':r.url,'status':r.status_code,'checkedAt':stamp})
   if r.status_code in (401,403,429):return [],False,pages,'access-limited'
   r.raise_for_status();body=r.json()
@@ -57,8 +57,11 @@ def main():
   if halt:results[cid]=([],False,[],'not attempted: '+halt);continue
   try:
    results[cid]=collect(cid,session,stamp)
+   failures=0
    if results[cid][3]=='access-limited':
     access_status=results[cid][2][-1]['status'];halt=f'HTTP {access_status}'
+  except requests.Timeout as e:
+   results[cid]=([],False,[],'request timed out: '+str(e)[:160]);time.sleep(3)
   except Exception as e:
    results[cid]=([],False,[],str(e)[:200]);failures+=1
    if failures>=3:halt='three collection errors: '+str(e)[:160]
