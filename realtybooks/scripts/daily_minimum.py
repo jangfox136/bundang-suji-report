@@ -42,7 +42,7 @@ def collect(cid,session,stamp):
 def main():
  import requests
  global DEADLINE
- DEADLINE=time.monotonic()+180
+ DEADLINE=time.monotonic()+900
  stamp=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds');date=stamp[:10]
  manifest=json.loads((ROOT/'data/manifest.json').read_text());books=[json.loads((ROOT/'data/books'/f"{c['id']}.json").read_text()) for c in manifest['complexes']]
  owners=defaultdict(set)
@@ -50,17 +50,18 @@ def main():
   for t in b.get('sourceTypes',[]):
    if t.get('naverComplexId'):owners[str(t['naverComplexId'])].add(b['id'])
  session=requests.Session();session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
- results={};halt=False;failures=0
+ results={};halt=None;failures=0;access_status=None
  for cid,ids in owners.items():
   if len(ids)>1:results[cid]=([],False,[],'merged-complex ownership unresolved');continue
-  if time.monotonic()>DEADLINE:halt=True
-  if halt:results[cid]=([],False,[],'not attempted after service access limit');continue
+  if not halt and time.monotonic()>DEADLINE:halt='run time budget exhausted'
+  if halt:results[cid]=([],False,[],'not attempted: '+halt);continue
   try:
    results[cid]=collect(cid,session,stamp)
-   if results[cid][3]=='access-limited':halt=True
+   if results[cid][3]=='access-limited':
+    access_status=results[cid][2][-1]['status'];halt=f'HTTP {access_status}'
   except Exception as e:
    results[cid]=([],False,[],str(e)[:200]);failures+=1
-   if failures>=3:halt=True
+   if failures>=3:halt='three collection errors: '+str(e)[:160]
   print(json.dumps({'complex':cid,'complete':results[cid][1],'error':results[cid][3]}),flush=True)
   time.sleep(1)
  rows=[];audits=[]
@@ -94,7 +95,7 @@ def main():
  old.update(schemaVersion=1,scope='성남시 분당구 전체 등록 단지 · 전체 전용 정수㎡ · 매매 · 확인층 2층 이상 · 가격 상한 없음',method='전용 소수점 버림. A/B 합산. 출처별 매물번호 중복 제거. 통합단지 귀속 불명·층 불명·조회 실패는 전수 최저 미확인. 과거 정상 관측의 날짜를 갱신하지 않음.')
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(old,ensure_ascii=False,separators=(',',':')));tmp.replace(dest)
  statuspath=ROOT/'data/daily-status.json';status=json.loads(statuspath.read_text())
- status['steps'].append({'name':'daily-minimum','checkedAt':stamp,'status':'success' if all(r['complete'] for r in rows) else 'partial','verifiedRows':day['verifiedRows'],'totalRows':len(rows),'complexCount':len(books),'accessLimited':halt})
+ status['steps'].append({'name':'daily-minimum','checkedAt':stamp,'status':'success' if all(r['complete'] for r in rows) else 'partial','verifiedRows':day['verifiedRows'],'totalRows':len(rows),'complexCount':len(books),'accessLimited':access_status is not None,'accessHttpStatus':access_status,'stopReason':halt,'collectionErrors':dict(Counter(error for _,_,_,error in results.values() if error))})
  if not all(r['complete'] for r in rows):status['status']='partial'
  statuspath.write_text(json.dumps(status,ensure_ascii=False));print(json.dumps(status['steps'][-1]))
 if __name__=='__main__':main()
