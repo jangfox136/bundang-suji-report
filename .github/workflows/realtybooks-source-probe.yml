@@ -16,6 +16,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests
+      - name: Test minimum evidence guards
+        run: python realtybooks/scripts/test_daily_minimum.py
       - name: Inspect compact public evidence and connectivity
         run: |
           python - <<'PY'
