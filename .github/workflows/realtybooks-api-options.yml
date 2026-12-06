@@ -63,15 +63,15 @@ jobs:
             script=session.get(address,timeout=(5,10))
             for path in re.findall(r'["\x27]([^"\x27]*?(?:land-property|propList|propertyList|saleList|매물목록|물건목록)[^"\x27]*?)["\x27]',script.text):
              if len(path)<180:matches.add(path)
-            for term in ['/propList/list','/propList','단지기본일련번호']:
-             for hit in list(re.finditer(re.escape(term),script.text))[:2]:
-              print('KB_REQUEST_CONTRACT',term,script.text[max(0,hit.start()-180):hit.end()+360],flush=True)
+            for term in ['매물목록','getPropList','PropertyListPage']:
+             for hit in list(re.finditer(re.escape(term),script.text))[:3]:
+              print('KB_REQUEST_CONTRACT',term,script.text[max(0,hit.start()-550):hit.end()+300],flush=True)
            print('KB_PUBLIC_API_PATHS',json.dumps(sorted(matches)[:20],ensure_ascii=False),flush=True)
           except Exception as error:print('KB_DIAGNOSTIC',type(error).__name__,str(error)[:120],flush=True)
           try:
            script=session.get('https://static.hogangnono.com/dist/261204.2/74021cb5ab/web/desktop.js',timeout=(5,10)).text
-           for term in ['setHeaders=function','setHeaders({','defaultHeaders=','x-hogangnono-platform','x-hogangnono-app-name']:
+           for term in ['z.setHeaders=function','z.defaultHeaders[H.PLATFORM]','H.PLATFORM]:','H.APP_NAME]:']:
             position=script.find(term)
-            if position>=0:print('PUBLIC_CLIENT_CONFIG',term,script[max(0,position-90):position+260],flush=True)
+            if position>=0:print('PUBLIC_CLIENT_CONFIG',term,script[max(0,position-90):position+600],flush=True)
           except Exception as error:print('CLIENT_CONFIG_ERROR',type(error).__name__,flush=True)
           PY
