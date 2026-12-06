@@ -213,14 +213,18 @@ def main():
  for b in books:
   for t in b.get('sourceTypes',[]):
    if t.get('naverComplexId'):owners[str(t['naverComplexId'])].add(b['id'])
- session=requests.Session();session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
+ from minimum_recovery import PublicSession,collect_daangn_samples
+ session=PublicSession(lambda:DEADLINE);session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
  live_samples,sample_audit=collect_public_samples(books,session)
+ daangn_samples,daangn_audit=collect_daangn_samples(books,session,lambda:DEADLINE)
+ for bid,values in daangn_samples.items():live_samples[bid].extend(values)
  results,halt,access_status=collect_naver(owners,session,stamp)
  rows=[];audits=[]
  for b in books:
   types=b.get('sourceTypes',[]);groups={int(t['exclusiveArea']) for t in types if num(t.get('exclusiveArea'))}
   groups.update(int(t['area']) for t in b.get('transactions',[]) if num(t.get('area')))
   groups.update(int(t['exclusiveArea']) for t in b.get('plans',[]) if num(t.get('exclusiveArea')))
+  groups.update(int(t['area']) for t in live_samples.get(b['id'],[]) if num(t.get('area')))
   cids=sorted({str(t['naverComplexId']) for t in types if t.get('naverComplexId')})
   observed=[];samples=public_samples(b,date)+[sample for sample in live_samples.get(b['id'],[]) if sample['checkedAt'][:10]==date];complete=bool(cids);reasons=[]
   for cid in cids:
@@ -252,7 +256,10 @@ def main():
         'verifiedRows':sum(r['complete'] for r in attempt_rows),'priceRows':sum(r.get('minimum') is not None for r in attempt_rows),
         'sampleRows':sum(r.get('sampleMinimum') is not None for r in attempt_rows),'retainedRows':sum(r is not p for r,p in zip(rows,attempt_rows)),'totalRows':len(rows),'complexCount':len(books),
         'accessLimited':access_status is not None,'accessHttpStatus':access_status,
-        'stopReason':halt,'sourceSamples':sample_audit,'naverEnabled':os.environ.get('REALTYBOOKS_NAVER_ENABLED')=='1',
+        'stopReason':halt,'sourceSamples':sample_audit,'daangnSamples':daangn_audit,
+        'transport':{host:dict(values) for host,values in session.audit.items()},
+        'freshPriceRows':sum(r.get('minimum') is not None or r.get('sampleMinimum') is not None for r in attempt_rows),
+        'missingPriceRows':sum(r.get('minimum') is None and r.get('sampleMinimum') is None for r in attempt_rows),'naverEnabled':os.environ.get('REALTYBOOKS_NAVER_ENABLED')=='1',
         'attemptedProviderComplexes':sum(1 for _,_,pages,error in results.values() if pages or error and not error.startswith('not attempted:') and error!='merged-complex ownership unresolved' and not error.startswith('provider disabled:')),
         'collectionErrors':dict(Counter(error for _,_,_,error in results.values() if error and not error.startswith('provider disabled:')))}
  status['steps']=[step for step in status.get('steps',[]) if step.get('name')!='daily-minimum']+[stage]

@@ -1,0 +1,23 @@
+name: Test daily minimum recovery
+on:
+  push:
+    branches: ['fix/daily-minimum-recovery']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - run: |
+          python realtybooks/scripts/test_daily_minimum.py
+          python realtybooks/scripts/test_minimum_recovery.py
+          python -m compileall -q realtybooks/scripts
+          node realtybooks/tests/minimum-view.test.cjs
+          npm install --no-save --package-lock=false jsdom@26
+          node realtybooks/tests/minimum-ui.test.cjs

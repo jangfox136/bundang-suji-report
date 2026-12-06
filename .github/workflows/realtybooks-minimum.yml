@@ -1,9 +1,11 @@
 name: Publish daily minimum table
 on:
+  schedule:
+    - cron: '17 21,3,9,14 * * *'
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['realtybooks/scripts/daily_minimum.py', 'realtybooks/scripts/test_daily_minimum.py']
+    paths: ['realtybooks/scripts/daily_minimum.py', 'realtybooks/scripts/minimum_recovery.py', 'realtybooks/scripts/test_daily_minimum.py', '.github/workflows/realtybooks-minimum.yml']
 permissions:
   contents: write
   pages: write
@@ -14,7 +16,7 @@ concurrency:
 jobs:
   minimum:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
@@ -23,7 +25,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests
-      - run: python realtybooks/scripts/test_daily_minimum.py
+      - run: |
+          python realtybooks/scripts/test_daily_minimum.py
+          python realtybooks/scripts/test_minimum_recovery.py
       - name: Collect daily minimum evidence
         id: minimum
         continue-on-error: true
@@ -44,11 +48,15 @@ jobs:
         with:
           name: realtybooks-minimum-status
           path: realtybooks/data/daily-status.json
+      - name: Summarize missing daily scopes
+        if: always()
+        run: python realtybooks/scripts/minimum_health.py --summary
       - name: Require usable price observations
         if: steps.minimum.outcome != 'success'
         run: exit 1
   deploy:
     needs: minimum
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     concurrency:
       group: github-pages
@@ -69,3 +77,17 @@ jobs:
       - uses: actions/deploy-pages@v4
         id: deployment
 
+
+  coverage:
+    needs: [minimum, deploy]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Require every area to be verified today
+        run: python realtybooks/scripts/minimum_health.py

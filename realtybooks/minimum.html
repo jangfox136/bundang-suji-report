@@ -1,69 +1,113 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>매일 최저호가 · RealtyBooks</title>
-<style>body{font:16px system-ui;background:#fff;color:#182c35;max-width:1400px;margin:auto;padding:24px}a{color:#12655b}h1{font-size:2rem}label{display:inline-block;margin:8px}input,select,button{font:inherit;padding:10px;border:1px solid #becac6;border-radius:7px;background:white;color:inherit}button{cursor:pointer}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:12px;border-bottom:1px solid #dce5e1;white-space:nowrap}th{position:sticky;top:0;background:#eff6f3}b{font-size:17px}.scroll{overflow:auto;max-height:70vh}#info{background:#eff6f3;padding:16px;line-height:1.7}.muted{color:#596b71}#history{white-space:pre-wrap;line-height:1.8}button:focus,a:focus{outline:3px solid #d8872f}</style>
+<style>body{font:16px system-ui;background:#fff;color:#182c35;max-width:1400px;margin:auto;padding:24px}a{color:#12655b}h1{font-size:2rem}label{display:inline-block;margin:8px}input,select,button{font:inherit;padding:10px;border:1px solid #becac6;border-radius:7px;background:white;color:inherit}button{cursor:pointer}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:12px;border-bottom:1px solid #dce5e1;white-space:nowrap}th{position:sticky;top:0;background:#eff6f3}b{font-size:17px}.scroll{overflow:auto;max-height:70vh}#info{background:#eff6f3;padding:16px;line-height:1.7}.muted{color:#596b71}.fresh{color:#12655b;font-weight:600}.previous{color:#8a5917;font-weight:600}#history{white-space:pre-wrap;line-height:1.8}button:focus,a:focus{outline:3px solid #d8872f}</style>
 <a href="./">RealtyBooks 홈</a><h1>분당 매일 최저호가 <small>1층 제외</small></h1>
 <p>등록된 모든 단지와 평형을 조회 대상으로 유지합니다. 전용면적은 소수점을 버린 정수㎡로 묶고 타입을 합산합니다. 정확한 전용·공급면적과 타입은 원자료에 보존합니다. 층이 숫자로 확인된 2층 이상 매매만 집계하며 가격 상한은 없습니다.</p>
 <div id="info" role="status">일별 자료를 읽는 중입니다.</div>
-<label>관측일 <select id="date"></select></label><label>단지·동 검색 <input id="query" type="search"></label><label>전용㎡ <select id="area"><option value="">전체</option></select></label><label>표시 <select id="state"><option value="">전체</option><option value="verified">최저가 확인</option><option value="sample">공개 표본 가격 있음</option><option value="unconfirmed">미확인</option><option value="down">전일 대비 하락</option></select></label><label>정렬 <select id="sort"><option value="name">단지순</option><option value="low">최저가 낮은순</option><option value="high">최저가 높은순</option></select></label><button id="csv">현재 표 CSV</button>
-<div class="scroll"><table><thead><tr><th>단지</th><th>동</th><th>전용 그룹</th><th>검증 최저호가</th><th>공개 매물 표본 최저호가<br>최근 관측일 기준</th><th>전일 / 7일 / 30일</th><th>조회 상태</th><th>확인 매물 수</th><th>확인 시각</th><th>기록</th></tr></thead><tbody id="rows"></tbody></table></div><h2>선택 단지·평형의 일별 기록</h2><div id="history">행의 ‘추이’를 선택하세요.</div>
+<label>관측일 <select id="date"></select></label><label>단지·동 검색 <input id="query" type="search"></label><label>전용㎡ <select id="area"><option value="">전체</option></select></label><label>표시 <select id="state"><option value="">전체</option><option value="verified">최저가 확인</option><option value="sample">가격 기록 있음</option><option value="fresh">선택일 확인</option><option value="previous">이전 가격</option><option value="missing">가격 기록 없음</option><option value="unconfirmed">미확인</option><option value="down">전일 대비 하락</option></select></label><label>정렬 <select id="sort"><option value="name">단지순</option><option value="low">최저가 낮은순</option><option value="high">최저가 높은순</option></select></label><button id="csv">현재 표 CSV</button>
+<div class="scroll"><table><thead><tr><th>단지</th><th>동</th><th>전용 그룹</th><th>수집된 최저호가<br>출처·관측일</th><th>전체 목록 검증 최저호가</th><th>전일 / 7일 / 30일</th><th>조회 상태</th><th>확인 매물 수</th><th>확인 시각</th><th>기록</th></tr></thead><tbody id="rows"></tbody></table></div><h2>선택 단지·평형의 일별 기록</h2><div id="history">행의 ‘추이’를 선택하세요.</div>
 <details><summary>조사 범위와 오류 원문</summary><pre id="audit"></pre></details>
+<script src="./minimum-view.js"></script>
 <script>
-const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let data,visible=[];
-const money=n=>n==null?'미확인':(n/10000).toLocaleString('ko-KR',{maximumFractionDigits:4})+'억원';
-function past(r,n){let date=new Date($('date').value+'T00:00:00+09:00');date.setUTCDate(date.getUTCDate()-n);const key=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(date);return data.days.find(d=>d.date===key)?.rows.find(p=>p.complexId===r.complexId&&p.areaGroup===r.areaGroup)}
-function delta(r,n){let p=past(r,n);return r.complete&&p?.complete&&r.minimum!=null&&p.minimum!=null?r.minimum-p.minimum:null}
-function latestSamples(observations, through) {
- const selected = new Map();
- for (const item of observations) {
-  const floor = Number(item.floorNumber);
-  if (!Number.isInteger(floor) || floor < 2 || !(item.price > 0) || !(item.area > 0) || !item.complexId || !/^https:\/\//i.test(item.sourceUrl)) continue;
-  const stamp = String(item.checkedAt || '');
-  let day = stamp.slice(0,10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
-  if (/(?:Z|[+-]\d\d:\d\d)$/i.test(stamp)) {
-   const instant = Date.parse(stamp);
-   if (!Number.isFinite(instant)) continue;
-   day = new Date(instant + 9 * 3600000).toISOString().slice(0,10);
-  }
-  if (day > through) continue;
-  const key = item.complexId + '/' + Math.floor(item.area);
-  const old = selected.get(key);
-  if (!old || day > old.day || (day === old.day && item.price < old.item.price)) selected.set(key,{day,item});
- }
- return selected;
+const $=id=>document.getElementById(id);
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=value=>value==null?'미확인':(value/10000).toLocaleString('ko-KR',{maximumFractionDigits:4})+'억원';
+let data,observations=[],visible=[],prices=new Map(),historyError=false;
+function past(row,offset){
+ const instant=new Date($('date').value+'T00:00:00+09:00');
+ instant.setUTCDate(instant.getUTCDate()-offset);
+ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(instant);
+ return data.days.find(d=>d.date===day)?.rows.find(r=>r.complexId===row.complexId&&r.areaGroup===row.areaGroup);
 }
-let observations = [], sampleState = '불러오는 중';
-fetch('./data/asking-history.json',{cache:'no-store'}).then(async response => {
- if (!response.ok) throw Error();
- const history = await response.json();
- if (!Array.isArray(history.observations)) throw Error();
- observations = history.observations;
- sampleState = '관측 기록 없음';
-}).catch(() => {sampleState = '자료 로드 실패';}).finally(() => {if(data) draw();});
-function sampleCell(entry) {
- if (!entry) return sampleState;
- const {day,item} = entry;
- return '<b>'+money(item.price)+'</b><br>'+esc(day)+' 관측 · '+esc(item.floorNumber)+'층<br><a target="_blank" rel="noopener" href="'+esc(item.sourceUrl)+'">'+esc(item.provider || '매물 원문')+'</a>';
+function delta(row,offset){
+ const old=past(row,offset);
+ return row.complete&&old?.complete&&row.minimum!=null&&old.minimum!=null?row.minimum-old.minimum:null;
 }
-function collectionMessage(day) {
- const samples = day.rows.filter(row => row.sampleMinimum != null).length;
- const checked = day.verifiedRows || 0;
- return checked === 0
-  ? (samples > 0 ? '최저호가 부분 확인' : '최저호가 수집 실패') + ' · 전수 검증된 면적 행 0개. ' + day.date + ' 관측 시도 · 공개 매물 표본 ' + samples + '행. 가격 증감을 계산할 수 없습니다.'
-  : day.date + ' KST · 전체 ' + day.complexCount + '개 단지 / ' + day.rows.length + '개 면적 행 중 목록 검증 ' + checked + '행 · 공개 매물 표본 ' + samples + '행.';
+function entryFor(row){return prices.get(row.complexId+'/'+row.areaGroup)}
+function priceCell(row){
+ if(row.complete&&row.minimum==null)return '조건 해당 매물 없음';
+ const entry=entryFor(row);
+ if(!entry)return historyError?'가격 기록 없음 · 과거 자료 로드 실패':'가격 기록 없음';
+ const fresh=entry.day===$('date').value,item=entry.item;
+ return '<b>'+money(item.price)+'</b><br><span class="'+(fresh?'fresh':'previous')+'">'+
+  (fresh?'선택일 확인':'이전 관측')+' · '+esc(entry.day)+'</span><br>'+esc(item.floorNumber)+
+  '층 · <a target="_blank" rel="noopener" href="'+esc(item.sourceUrl)+'">'+esc(item.provider||'매물 원문')+
+  '</a><br><small>'+(entry.coverage==='verified'?'목록 검증':'공개 표본 · 전체 최저 미검증')+'</small>';
 }
-function reasonLabel(reason) {
- const text = String(reason || '');
- if (/time budget/.test(text)) return '수집 시간 초과로 조회 미완료';
- if (/timed out|timeout/i.test(text)) return '출처 응답 시간 초과';
- if (/access-limited|HTTP (401|403|429)/.test(text)) return '출처 접근 제한';
- if (/ownership|mapping/.test(text)) return '단지·면적 귀속 확인 필요';
+function reasonLabel(reason){
+ const text=String(reason||'');
+ if(/provider disabled:/.test(text))return '네이버 직접 수집 중단 · 대체 공개 출처 확인';
+ if(/time budget/.test(text))return '수집 시간 내 조회 미완료';
+ if(/timed out|timeout/i.test(text))return '출처 응답 지연 · 자동 재조회 대상';
+ if(/access-limited|HTTP (401|403|429)/.test(text))return '출처 접근 제한';
+ if(/ownership|mapping/.test(text))return '단지·면적 귀속 확인 필요';
  return text;
 }
-function draw(){let day=data.days.find(d=>d.date===$('date').value);if(!day)return;const samples=latestSamples(observations,day.date);visible=day.rows.filter(r=>(r.name+r.dong).includes($('query').value)&&(!$('area').value||String(r.areaGroup)===$('area').value)&&(!$('state').value||($('state').value==='down'?delta(r,1)<0&&delta(r,1)!==null:$('state').value==='sample'?r.sampleMinimum!=null||samples.has(r.complexId+'/'+r.areaGroup):r.status===$('state').value)));visible.sort((a,b)=>$('sort').value==='name'?a.name.localeCompare(b.name,'ko'):(a.minimum==null?1:b.minimum==null?-1:($('sort').value==='low'?a.minimum-b.minimum:b.minimum-a.minimum)));
- $('info').textContent=collectionMessage(day)+' 현재 필터 '+visible.length+'행.';
- $('rows').innerHTML=visible.map((r,i)=>`<tr><td>${esc(r.name)}</td><td>${esc(r.dong)}</td><td>${r.areaGroup??'면적 미확인'}㎡</td><td><b>${money(r.minimum)}</b>${r.minimum==null&&r.sampleMinimum!=null?'<br>표본 중 '+money(r.sampleMinimum):''}${r.winner?'<br><a target="_blank" rel="noopener" href="'+esc(r.winner.sourceUrl)+'">'+esc(r.winner.floor)+'층 원문</a>':''}</td><td>${sampleCell(r.sampleWinner ? {day:String(r.sampleWinner.checkedAt).slice(0,10),item:{...r.sampleWinner,floorNumber:r.sampleWinner.floor}} : samples.get(r.complexId+'/'+r.areaGroup))}</td><td>${[1,7,30].map(n=>{let v=delta(r,n);return v==null?'비교 불가':(v>0?'+':'')+v.toLocaleString()+'만원'}).join(' / ')}</td><td>${r.status==='verified'?'전수 확인':r.status==='no-eligible-listings'?'조건 해당 매물 없음':'전체 최저가 미확인'}<br><span class="muted">${esc(reasonLabel(r.reason))}</span></td><td>${r.complete || r.eligibleCount ? r.eligibleCount+'건' : '미확인'}</td><td>${esc(r.checkedAt)}${r.latestAttemptAt?'<br>최근 재시도 '+esc(r.latestAttemptAt):''}</td><td><button data-index="${i}">추이</button></td></tr>`).join('');$('audit').textContent=JSON.stringify(day.audit,null,2)}
- $('rows').onclick=e=>{let i=e.target.dataset.index;if(i==null)return;let r=visible[i];$('history').textContent=r.name+' · 전용 '+r.areaGroup+'㎡\n'+data.days.map(d=>{let p=d.rows.find(p=>p.complexId===r.complexId&&p.areaGroup===r.areaGroup);return d.date+'  '+money(p?.minimum)+'  '+(p?.complete?'목록 검증':'미확인')}).join('\n')};
- for(let id of ['date','area','state','sort'])$(id).onchange=draw;$('query').oninput=draw;
- $('csv').onclick=()=>{let keys=['complexId','name','dong','areaGroup','minimum','sampleMinimum','eligibleCount','status','checkedAt','reason'];let text='\uFEFF'+[keys,...visible.map(r=>keys.map(k=>r[k]))].map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download='분당_1층제외_최저호가_'+$('date').value+'.csv';a.click();URL.revokeObjectURL(a.href)};
- fetch('./data/daily-minimum.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('첫 수집 결과가 아직 게시되지 않았습니다.');return r.json()}).then(d=>{data=d;$('date').innerHTML=d.days.map(day=>'<option>'+esc(day.date)+'</option>').reverse().join('');let areas=[...new Set(d.days.flatMap(day=>day.rows.map(r=>r.areaGroup)).filter(a=>a!=null))].sort((a,b)=>a-b);$('area').innerHTML+='<option>'+areas.map(a=>'</option><option value="'+a+'">'+a+'㎡').join('')+'</option>';draw()}).catch(e=>$('info').textContent=e.message);
+function draw(){
+ const day=data.days.find(d=>d.date===$('date').value);
+ if(!day)return;
+ prices=MinimumView.latestPrices(data.days,observations,day.date);
+ const counts={fresh:0,previous:0,missing:0,empty:0};
+ for(const row of day.rows)counts[MinimumView.priceState(row,entryFor(row),day.date)]++;
+ visible=day.rows.filter(row=>{
+  if(!(row.name+row.dong).includes($('query').value))return false;
+  if($('area').value&&String(row.areaGroup)!==$('area').value)return false;
+  const state=$('state').value;
+  if(!state)return true;
+  if(state==='down'){const change=delta(row,1);return change!==null&&change<0}
+  if(state==='sample')return !!entryFor(row);
+  if(['fresh','previous','missing'].includes(state))return MinimumView.priceState(row,entryFor(row),day.date)===state;
+  return row.status===state;
+ });
+ visible.sort((a,b)=>{
+  if($('sort').value==='name')return a.name.localeCompare(b.name,'ko');
+  const av=entryFor(a)?.item.price,bv=entryFor(b)?.item.price;
+  if(av==null)return bv==null?0:1;
+  if(bv==null)return -1;
+  return $('sort').value==='low'?av-bv:bv-av;
+ });
+ const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+ $('info').textContent=(day.date<today?'갱신 지연 · ':'')+day.date+' KST · '+day.complexCount+'개 단지 / '+day.rows.length+
+  '개 면적 행. 선택일 가격 '+counts.fresh+'행 · 이전 가격 '+counts.previous+'행 · 가격 기록 없음 '+counts.missing+
+  '행 · 조건 해당 매물 없음 '+counts.empty+'행. 전체 목록 검증 '+(day.verifiedRows||0)+
+  '행. 매일 06:17·12:17·18:17·23:17 재수집 예약(실행 지연 가능). 공개 표본은 전체 매물의 최저가가 아니며, 이전 가격은 당일 가격·변동률로 계산하지 않습니다. 현재 필터 '+visible.length+'행.';
+ $('rows').innerHTML=visible.map((row,index)=>{
+  const entry=entryFor(row),changes=[1,7,30].map(n=>{const value=delta(row,n);return value==null?'비교 불가':(value>0?'+':'')+value.toLocaleString()+'만원'}).join(' / ');
+  return '<tr><td>'+esc(row.name)+'</td><td>'+esc(row.dong)+'</td><td>'+esc(row.areaGroup??'면적 미확인')+'㎡</td><td>'+
+   priceCell(row)+'</td><td><b>'+(row.complete?row.minimum==null?'조건 해당 매물 없음':money(row.minimum):'미검증')+'</b></td><td>'+
+   changes+'</td><td>'+(row.status==='verified'?'전수 확인':row.status==='no-eligible-listings'?'조건 해당 매물 없음':'전체 최저가 미확인')+
+   '<br><span class="muted">'+esc(reasonLabel(row.reason))+'</span></td><td>'+
+   (row.complete?row.eligibleCount+'건':row.sampleCount?'표본 '+row.sampleCount+'건':'미확인')+
+   '</td><td>'+esc(entry?.item.checkedAt||'관측 기록 없음')+'<br><small>수집 시도 '+esc(row.latestAttemptAt||row.checkedAt)+
+   '</small></td><td><button data-index="'+index+'">추이</button></td></tr>';
+ }).join('');
+ $('audit').textContent=JSON.stringify({checkedAt:day.checkedAt,verifiedRows:day.verifiedRows,sampleRows:day.sampleRows,audit:day.audit},null,2);
+}
+$('rows').onclick=event=>{
+ const button=event.target.closest('button[data-index]');if(!button)return;
+ const row=visible[Number(button.dataset.index)];
+ $('history').textContent=row.name+' · 전용 '+row.areaGroup+'㎡\n'+data.days.map(day=>{
+  const record=day.rows.find(r=>r.complexId===row.complexId&&r.areaGroup===row.areaGroup);
+  const entry=MinimumView.latestPrices(data.days,observations,day.date).get(row.complexId+'/'+row.areaGroup);
+  return day.date+'  '+(entry?money(entry.item.price)+' · '+entry.item.provider+' · 관측일 '+entry.day:'가격 기록 없음')+
+   ' / 전체 목록 '+(record?.complete?'검증':'미검증');
+ }).join('\n');
+};
+for(const id of ['date','area','state','sort'])$(id).onchange=draw;
+$('query').oninput=draw;
+$('csv').onclick=()=>{
+ const keys=['complexId','name','dong','areaGroup','observedPrice','observedDate','observedProvider','priceState','minimum','sampleMinimum','status','checkedAt'];
+ const rows=visible.map(row=>{const entry=entryFor(row);return {...row,observedPrice:entry?.item.price,observedDate:entry?.day,observedProvider:entry?.item.provider,priceState:MinimumView.priceState(row,entry,$('date').value)}});
+ const text='\uFEFF'+[keys,...rows.map(row=>keys.map(k=>row[k]))].map(row=>row.map(value=>'"'+String(value??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));
+ link.download='분당_1층제외_최저호가_'+$('date').value+'.csv';link.click();URL.revokeObjectURL(link.href);
+};
+async function readJson(url){const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw Error('일별 자료를 불러오지 못했습니다.');return response.json()}
+Promise.all([readJson('./data/daily-minimum.json'),readJson('./data/asking-history.json').catch(()=>{historyError=true;return {observations:[]}})]).then(([daily,history])=>{
+ if(!Array.isArray(daily.days)||!daily.days.length)throw Error('첫 수집 결과가 아직 게시되지 않았습니다.');
+ data=daily;observations=Array.isArray(history.observations)?history.observations:[];
+ $('date').innerHTML=[...data.days].sort((a,b)=>b.date.localeCompare(a.date)).map(day=>'<option>'+esc(day.date)+'</option>').join('');
+ const areas=[...new Set(data.days.flatMap(day=>day.rows.map(row=>row.areaGroup)).filter(a=>a!=null))].sort((a,b)=>a-b);
+ $('area').innerHTML='<option value="">전체</option>'+areas.map(area=>'<option value="'+area+'">'+area+'㎡</option>').join('');
+ draw();
+}).catch(error=>$('info').textContent=error.message);
 </script></html>
