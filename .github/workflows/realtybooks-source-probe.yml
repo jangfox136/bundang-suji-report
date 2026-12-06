@@ -37,6 +37,20 @@ jobs:
                   if len(examples)<3: examples.append({k:item.get(k) for k in fields if k in item})
           print('HOGANG_ITEMS',json.dumps({'tradeTypes':types,'floorFormats':floors.most_common(8),'statuses':status,'samples':examples},ensure_ascii=False))
           print('ROW_SHAPE',json.dumps({k:v for k,v in (rows[0] if rows else {}).items() if k in ['id','sourceUrl','checkedAt']},ensure_ascii=False))
+          targets=[row for row in rows if row.get('marketObservation',{}).get('items')][:2]
+          for row in targets:
+              url='https://hogangnono.com/api/v2/apts/'+str(row['id'])+'/items'
+              try:
+                  response=requests.get(url,timeout=(8,15))
+                  payload=response.json()
+                  body=payload.get('data',payload)
+                  print('LIVE_ROOT_KEYS',str(row['id']),list(payload),list(body) if isinstance(body,dict) else type(body).__name__)
+                  items=body.get('aptItems',[]) if isinstance(body,dict) else []
+                  if items:
+                      print('LIVE_ITEM_KEYS',list(items[0]))
+                      allowed=['id','itemId','tradeType','price','deposit','rent','monthlyRent','privateArea','supplyArea','floor','direction','updatedAt','createdAt','status','price1','price2','area','areaPrivate','areaSupply','salePrice','dealPrice','space','space2','supplySpace','exclusiveSpace']
+                      print('LIVE_SAFE_FIELDS',json.dumps([{k:v for k,v in item.items() if k in allowed} for item in items[:2]],ensure_ascii=False))
+              except Exception as e:print('LIVE_ERROR',type(e).__name__,str(e)[:160])
           for host in ['https://new.land.naver.com','https://hogangnono.com']:
               start=time.monotonic()
               try:
