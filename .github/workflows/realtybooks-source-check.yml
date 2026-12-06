@@ -1,7 +1,7 @@
 name: Verify public minimum publication
 on:
   workflow_run:
-    workflows: ['Publish daily minimum table']
+    workflows: ['Publish daily minimum table', 'Collect minimum from a configured domestic runner']
     types: [completed]
   push:
     branches: [main]

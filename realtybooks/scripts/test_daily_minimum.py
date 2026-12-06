@@ -118,4 +118,24 @@ class Tests(unittest.TestCase):
   current={**old,'sampleMinimum':210000,'sampleWinner':{'price':210000}}
   self.assertIs(retain_same_day([old],[current],'now')[0],current)
 
+
+ def test_partial_pages_survive_later_transport_failure(self):
+  import requests
+  from unittest.mock import Mock
+  session=Session([]);session.get=Mock(side_effect=[Response({'articleList':[self.item()],'isMoreData':True}),requests.Timeout('temporary')])
+  with patch.object(daily_minimum.time,'sleep'):
+   rows,complete,pages,error=collect('1',session,'now')
+  self.assertEqual(len(rows),1);self.assertFalse(complete);self.assertEqual(len(pages),1)
+  self.assertIn('Timeout',error)
+ def test_session_access_denial_is_recorded_and_stops_provider(self):
+  import requests
+  from unittest.mock import Mock
+  response=requests.Response();response.status_code=403;response.url='https://new.land.naver.com/api/articles/complex/1'
+  error=requests.HTTPError('access restricted',response=response)
+  session=Session([]);session.get=Mock(side_effect=error)
+  with patch.object(daily_minimum.time,'sleep'):
+   results,stop,status=collect_naver({'1':{'a'},'2':{'b'}},session,'now',enabled=True)
+  self.assertEqual(session.get.call_count,1);self.assertEqual(status,403)
+  self.assertFalse(results['1'][1]);self.assertIn('not attempted',results['2'][3])
 if __name__=='__main__':unittest.main()
+

@@ -20,11 +20,19 @@ def normalize(a,stamp):
  if a.get('tradeTypeCode')!='A1' or not area or not price or not price.is_integer():return None
  return {'id':str(a.get('articleNo','')),'area':area,'price':int(price),'floor':int(floor) if re.fullmatch(r'\d+',floor) else None,'building':a.get('buildingName'),'direction':a.get('direction'),'type':a.get('areaName'),'checkedAt':stamp,'sourceUrl':'https://new.land.naver.com/complexes?articleNo='+str(a.get('articleNo','')),'provider':'네이버부동산'}
 def collect(cid,session,stamp):
+ import requests
  rows={};pages=[];seen=set()
  for page in range(1,1001):
   if time.monotonic()>DEADLINE:return list(rows.values()),False,pages,'run time budget exhausted'
   url=f'https://new.land.naver.com/api/articles/complex/{cid}'
-  r=session.get(url,params={'realEstateType':'APT','tradeType':'A1','order':'prc','page':page},timeout=(5,15))
+  try:
+   r=session.get(url,params={'realEstateType':'APT','tradeType':'A1','order':'prc','page':page},timeout=(5,15))
+  except requests.RequestException as error:
+   response=getattr(error,'response',None)
+   if response is not None and response.status_code in (401,403,429):
+    pages.append({'url':response.url,'status':response.status_code,'checkedAt':stamp})
+    return list(rows.values()),False,pages,'access-limited'
+   return list(rows.values()),False,pages,type(error).__name__+': '+str(error)[:160]
   pages.append({'url':r.url,'status':r.status_code,'checkedAt':stamp})
   if r.status_code in (401,403,429):return [],False,pages,'access-limited'
   r.raise_for_status();body=r.json()
@@ -175,7 +183,11 @@ def collect_naver(owners, session, stamp, enabled=None):
   if halt:results[cid]=([],False,[],'not attempted: '+halt);continue
   try:
    results[cid]=collect(cid,session,stamp)
-   failures=0
+   if results[cid][1]:
+    failures=0
+   elif results[cid][3]:
+    failures+=1
+    if failures>=3:halt='provider unavailable after three consecutive collection failures'
    if results[cid][3]=='access-limited':
     access_status=results[cid][2][-1]['status'];halt=f'HTTP {access_status}'
   except requests.Timeout as e:
@@ -206,7 +218,7 @@ def retain_same_day(previous, rows, stamp):
 def main():
  import requests
  global DEADLINE
- DEADLINE=time.monotonic()+900
+ DEADLINE=time.monotonic()+min(2400,max(60,float(os.environ.get('REALTYBOOKS_MINIMUM_BUDGET_SECONDS','900'))))
  stamp=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds');date=stamp[:10]
  manifest=json.loads((ROOT/'data/manifest.json').read_text());books=[json.loads((ROOT/'data/books'/f"{c['id']}.json").read_text()) for c in manifest['complexes']]
  owners=defaultdict(set)
@@ -217,10 +229,10 @@ def main():
  previous_status=json.loads((ROOT/'data/daily-status.json').read_text(encoding='utf-8'))
  books=prioritize_sources(books,previous_status)
  session=PublicSession(lambda:DEADLINE);session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
+ results,halt,access_status=collect_naver(owners,session,stamp)
  live_samples,sample_audit=collect_public_samples(books,session)
  daangn_samples,daangn_audit=collect_daangn_samples(books,session,lambda:DEADLINE)
  for bid,values in daangn_samples.items():live_samples[bid].extend(values)
- results,halt,access_status=collect_naver(owners,session,stamp)
  rows=[];audits=[]
  for b in books:
   types=b.get('sourceTypes',[]);groups={int(t['exclusiveArea']) for t in types if num(t.get('exclusiveArea'))}
