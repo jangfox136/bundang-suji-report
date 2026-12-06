@@ -1,0 +1,46 @@
+name: Diagnose public minimum sources
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/realtybooks-source-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - name: Inspect compact public evidence and connectivity
+        run: |
+          python - <<'PY'
+          import json, pathlib, collections, requests, time
+          root=pathlib.Path('realtybooks/data')
+          path=root/'sources/hogang-public.json'
+          d=json.loads(path.read_text()) if path.exists() else {}
+          print('HOGANG_ROOT_KEYS',list(d))
+          rows=d.get('rows',[])
+          print('HOGANG_ROWS',len(rows))
+          fields=['id','itemId','tradeType','price','privateArea','supplyArea','floor','updatedAt','createdAt','status']
+          types=collections.Counter(); floors=collections.Counter(); status=collections.Counter(); examples=[]
+          for row in rows:
+              market=row.get('marketObservation',{})
+              for item in market.get('items',[]):
+                  types[str(item.get('tradeType'))]+=1
+                  floors[str(item.get('floor'))]+=1
+                  status[str(item.get('status'))]+=1
+                  if len(examples)<3: examples.append({k:item.get(k) for k in fields if k in item})
+          print('HOGANG_ITEMS',json.dumps({'tradeTypes':types,'floorFormats':floors.most_common(8),'statuses':status,'samples':examples},ensure_ascii=False))
+          print('ROW_SHAPE',json.dumps({k:v for k,v in (rows[0] if rows else {}).items() if k in ['id','sourceUrl','checkedAt']},ensure_ascii=False))
+          for host in ['https://new.land.naver.com','https://hogangnono.com']:
+              start=time.monotonic()
+              try:
+                  r=requests.get(host,timeout=(8,12),allow_redirects=False)
+                  print('CONNECT',host,r.status_code,round(time.monotonic()-start,1))
+              except requests.RequestException as e:print('CONNECT',host,type(e).__name__,str(e)[:180])
+          PY
