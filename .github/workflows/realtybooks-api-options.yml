@@ -39,9 +39,29 @@ jobs:
            except Exception as error:
             print('REQUEST_ERROR',type(error).__name__,str(error)[:120],flush=True)
             return {}
-          for apt in ['5d3f8','5dcb2']:
+          for apt in ['5d3f8']:
            probe('/api/v2/item-catalogs/summaries',{'aptHash':apt,'isAptDetail':'false','tradeTypes':'0','offset':0,'limit':15})
            probe('/api/v2/apts/'+apt+'/items',{'tradeTypes':'0','offset':0,'limit':15})
           probe('/api/v2/item-catalogs/local',{'regionCode':'41135','tradeTypes':'0','offset':0,'limit':15,'includeOfferItem':'false'})
           
+          for params in [
+           {'aptHash':'5d3f8','isAptDetail':'false','offset':0,'limit':15},
+           {'aptHash':'5d3f8','isAptDetail':'false','tradeTypes[]':'0','offset':0,'limit':15}]:
+           probe('/api/v2/item-catalogs/summaries',params)
+          probe('/api/v2/item-catalogs/local',{'regionCode':'41135','offset':0,'limit':15})
+          probe('/api/v2/item-catalogs/6476471',{'tradeType':0,'offset':0,'limit':15})
+          import re,urllib.parse
+          try:
+           page=session.get('https://kbland.kr',timeout=(5,10))
+           print('ALTERNATE_HOST','kbland',page.status_code,flush=True)
+           scripts=re.findall(r'<script[^>]+src=["\x27]([^"\x27]+)',page.text)
+           matches=set()
+           for source in scripts[:8]:
+            address=urllib.parse.urljoin('https://kbland.kr',source)
+            if not address.startswith('https://kbland.kr/'):continue
+            script=session.get(address,timeout=(5,10))
+            for path in re.findall(r'["\x27]([^"\x27]*?(?:land-property|propList|propertyList|saleList)[^"\x27]*?)["\x27]',script.text):
+             if len(path)<180:matches.add(path)
+           print('KB_PUBLIC_API_PATHS',json.dumps(sorted(matches)[:20],ensure_ascii=False),flush=True)
+          except Exception as error:print('KB_DIAGNOSTIC',type(error).__name__,str(error)[:120],flush=True)
           PY
