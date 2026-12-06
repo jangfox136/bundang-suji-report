@@ -3,7 +3,7 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
 from collections import Counter, defaultdict
-import json, re, time
+import json, re, time, os
 ROOT=Path(__file__).resolve().parents[1]
 DEADLINE=float('inf')
 def num(x):
@@ -142,7 +142,7 @@ def main():
  old.update(schemaVersion=1,scope='성남시 분당구 전체 등록 단지 · 전체 전용 정수㎡ · 매매 · 확인층 2층 이상 · 가격 상한 없음',method='전용 소수점 버림. A/B 합산. 출처별 매물번호 중복 제거. 통합단지 귀속 불명·층 불명·조회 실패는 전수 최저 미확인. 과거 정상 관측의 날짜를 갱신하지 않음.')
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(old,ensure_ascii=False,separators=(',',':')));tmp.replace(dest)
  statuspath=ROOT/'data/daily-status.json';status=json.loads(statuspath.read_text())
- stage={'name':'daily-minimum','checkedAt':stamp,'status':outcome,
+ stage={'name':'daily-minimum','checkedAt':stamp,'completedAt':datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds'),'runId':os.environ.get('GITHUB_RUN_ID'),'status':outcome,
         'verifiedRows':sum(r['complete'] for r in attempt_rows),'priceRows':sum(r.get('minimum') is not None for r in attempt_rows),
         'sampleRows':sum(r.get('sampleMinimum') is not None for r in attempt_rows),'retainedRows':sum(r is not p for r,p in zip(rows,attempt_rows)),'totalRows':len(rows),'complexCount':len(books),
         'accessLimited':access_status is not None,'accessHttpStatus':access_status,
