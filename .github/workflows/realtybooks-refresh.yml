@@ -67,6 +67,9 @@ jobs:
           name: realtybooks-daily-status
           path: realtybooks/data/daily-status.json
   deploy:
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
     needs: refresh
     runs-on: ubuntu-latest
     environment:
@@ -80,5 +83,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: '.'
+      - name: Wait for Pages artifact metadata
+        run: sleep 15
       - uses: actions/deploy-pages@v4
         id: deployment
