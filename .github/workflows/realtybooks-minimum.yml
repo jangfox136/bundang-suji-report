@@ -15,9 +15,6 @@ jobs:
   minimum:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -26,9 +23,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests
-      - run: |
-          python realtybooks/scripts/test_daily_minimum.py
-          python -u realtybooks/scripts/daily_minimum.py
+      - run: python realtybooks/scripts/test_daily_minimum.py
+      - name: Collect daily minimum evidence
+        id: minimum
+        continue-on-error: true
+        run: python -u realtybooks/scripts/daily_minimum.py
       - name: Save daily observations
         run: |
           git config user.name 'github-actions[bot]'
@@ -39,10 +38,34 @@ jobs:
             git pull --rebase origin main
             git push
           fi
+      - name: Preserve compact minimum status
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: realtybooks-minimum-status
+          path: realtybooks/data/daily-status.json
+      - name: Require usable price observations
+        if: steps.minimum.outcome != 'success'
+        run: exit 1
+  deploy:
+    needs: minimum
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
           path: '.'
+      - name: Wait for Pages artifact metadata
+        run: sleep 15
       - uses: actions/deploy-pages@v4
         id: deployment
 
