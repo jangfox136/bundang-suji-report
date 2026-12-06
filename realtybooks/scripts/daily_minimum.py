@@ -160,18 +160,14 @@ def collect_public_samples(books, session):
   time.sleep(.45)
  return samples,{'attempted':attempted,'mappedEndpoints':len(owners),'eligibleSampleCount':sum(len(rows) for rows in samples.values()),'errors':dict(errors)}
 
-def main():
+def collect_naver(owners, session, stamp, enabled=None):
+ """Direct collection is opt-in until runner connectivity is independently verified."""
+ if enabled is None:
+  enabled=os.environ.get('REALTYBOOKS_NAVER_ENABLED')=='1'
+ if not enabled:
+  reason='provider disabled: Naver direct collection requires verified connectivity'
+  return {cid:([],False,[],reason) for cid in owners},None,None
  import requests
- global DEADLINE
- DEADLINE=time.monotonic()+900
- stamp=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds');date=stamp[:10]
- manifest=json.loads((ROOT/'data/manifest.json').read_text());books=[json.loads((ROOT/'data/books'/f"{c['id']}.json").read_text()) for c in manifest['complexes']]
- owners=defaultdict(set)
- for b in books:
-  for t in b.get('sourceTypes',[]):
-   if t.get('naverComplexId'):owners[str(t['naverComplexId'])].add(b['id'])
- session=requests.Session();session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
- live_samples,sample_audit=collect_public_samples(books,session)
  results={};halt=None;failures=0;access_status=None
  for cid,ids in owners.items():
   if len(ids)>1:results[cid]=([],False,[],'merged-complex ownership unresolved');continue
@@ -190,6 +186,21 @@ def main():
    if failures>=3:halt='three collection errors: '+str(e)[:160]
   print(json.dumps({'complex':cid,'complete':results[cid][1],'error':results[cid][3]}),flush=True)
   time.sleep(1)
+ return results,halt,access_status
+
+def main():
+ import requests
+ global DEADLINE
+ DEADLINE=time.monotonic()+900
+ stamp=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds');date=stamp[:10]
+ manifest=json.loads((ROOT/'data/manifest.json').read_text());books=[json.loads((ROOT/'data/books'/f"{c['id']}.json").read_text()) for c in manifest['complexes']]
+ owners=defaultdict(set)
+ for b in books:
+  for t in b.get('sourceTypes',[]):
+   if t.get('naverComplexId'):owners[str(t['naverComplexId'])].add(b['id'])
+ session=requests.Session();session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
+ live_samples,sample_audit=collect_public_samples(books,session)
+ results,halt,access_status=collect_naver(owners,session,stamp)
  rows=[];audits=[]
  for b in books:
   types=b.get('sourceTypes',[]);groups={int(t['exclusiveArea']) for t in types if num(t.get('exclusiveArea'))}
@@ -229,9 +240,9 @@ def main():
         'verifiedRows':sum(r['complete'] for r in attempt_rows),'priceRows':sum(r.get('minimum') is not None for r in attempt_rows),
         'sampleRows':sum(r.get('sampleMinimum') is not None for r in attempt_rows),'retainedRows':sum(r is not p for r,p in zip(rows,attempt_rows)),'totalRows':len(rows),'complexCount':len(books),
         'accessLimited':access_status is not None,'accessHttpStatus':access_status,
-        'stopReason':halt,'sourceSamples':sample_audit,
-        'attemptedProviderComplexes':sum(1 for _,_,pages,error in results.values() if pages or error and not error.startswith('not attempted:') and error!='merged-complex ownership unresolved'),
-        'collectionErrors':dict(Counter(error for _,_,_,error in results.values() if error))}
+        'stopReason':halt,'sourceSamples':sample_audit,'naverEnabled':os.environ.get('REALTYBOOKS_NAVER_ENABLED')=='1',
+        'attemptedProviderComplexes':sum(1 for _,_,pages,error in results.values() if pages or error and not error.startswith('not attempted:') and error!='merged-complex ownership unresolved' and not error.startswith('provider disabled:')),
+        'collectionErrors':dict(Counter(error for _,_,_,error in results.values() if error and not error.startswith('provider disabled:')))}
  status['steps']=[step for step in status.get('steps',[]) if step.get('name')!='daily-minimum']+[stage]
  status['status']='failed' if outcome=='failed' else 'partial' if outcome=='partial' or any(step.get('status')!='success' for step in status['steps']) else 'success'
  statuspath.write_text(json.dumps(status,ensure_ascii=False))

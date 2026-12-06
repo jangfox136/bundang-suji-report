@@ -1,5 +1,7 @@
 import unittest
-from daily_minimum import normalize,collect,coverage_status,public_samples,normalize_hogang,collect_public_samples,verified_area_pair
+from unittest.mock import patch
+import daily_minimum
+from daily_minimum import normalize,collect,coverage_status,public_samples,normalize_hogang,collect_public_samples,verified_area_pair,collect_naver
 class Response:
  status_code=200;url='public-test'
  def __init__(self,data):self.data=data
@@ -85,5 +87,18 @@ class Tests(unittest.TestCase):
   self.assertEqual(samples['a'][0]['sourceUrl'],'https://hogangnono.com/apt/abc')
   self.assertEqual(samples['a'][0]['provider'],'호갱노노')
   self.assertEqual(samples['a'][0]['scope'],'provider-public-sample')
+
+ def test_default_run_never_requests_retired_naver_host(self):
+  with patch.dict('os.environ',{},clear=True), patch.object(daily_minimum,'collect',side_effect=AssertionError('Retired host requested')):
+   results,stop,status=collect_naver({'123':{'book'}},Session([]),'now')
+  self.assertFalse(results['123'][1])
+  self.assertIn('provider disabled:',results['123'][3])
+  self.assertIsNone(stop)
+  self.assertIsNone(status)
+ def test_explicit_diagnostic_can_enable_direct_provider(self):
+  with patch.object(daily_minimum,'collect',return_value=([],True,[],None)) as request:
+   results,stop,status=collect_naver({'123':{'book'}},Session([]),'now',enabled=True)
+  request.assert_called_once()
+  self.assertTrue(results['123'][1])
 
 if __name__=='__main__':unittest.main()
