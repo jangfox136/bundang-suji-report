@@ -46,11 +46,11 @@ jobs:
                   response=requests.get(url,timeout=(8,15))
                   payload=response.json()
                   body=payload.get('data',payload)
-                  print('LIVE_ROOT_KEYS',str(row['id']),list(payload),list(body) if isinstance(body,dict) else type(body).__name__)
+                  print('LIVE_ROOT_KEYS',str(row['id']),list(payload),list(body) if isinstance(body,dict) else type(body).__name__,body.get('aptItemTotalCount') if isinstance(body,dict) else None)
                   items=body.get('aptItems',[]) if isinstance(body,dict) else []
                   if items:
                       print('LIVE_ITEM_KEYS',list(items[0]))
-                      allowed=['id','itemId','tradeType','price','deposit','rent','monthlyRent','privateArea','supplyArea','floor','direction','updatedAt','createdAt','status','price1','price2','area','areaPrivate','areaSupply','salePrice','dealPrice','space','space2','supplySpace','exclusiveSpace']
+                      allowed=['id','itemId','tradeType','price','deposit','rent','monthlyRent','privateArea','supplyArea','floor','direction','updatedAt','createdAt','status','price1','price2','area','areaPrivate','areaSupply','salePrice','dealPrice','space','space2','supplySpace','exclusiveSpace','sizeM2','sizeContractM2','itemStatus','itemSource','danjiRoomType','floorPlan','areaHoId','danjiRoomTypeId']
                       print('LIVE_SAFE_FIELDS',json.dumps([{k:v for k,v in item.items() if k in allowed} for item in items[:2]],ensure_ascii=False))
               except Exception as e:print('LIVE_ERROR',type(e).__name__,str(e)[:160])
           for host in ['https://new.land.naver.com','https://hogangnono.com']:
