@@ -71,6 +71,15 @@ jobs:
                           print('PUBLIC_ENUM',src,snippet[:380]);emitted+=1
                           if emitted>=6:break
               except requests.RequestException:pass
+          jsurl='https://static.hogangnono.com/dist/261204.2/74021cb5ab/web/desktop.js'
+          js=requests.get(jsurl,timeout=(8,15)).text
+          for field,labels in [('deposit',['만원','1e4','10000','format']),('sizeM2',['전용','공급']),('sizeContractM2',['전용','공급'])]:
+              found=0
+              for match in re.finditer(field,js):
+                  snippet=js[max(0,match.start()-160):match.end()+220]
+                  if any(label in snippet for label in labels):
+                      print('PUBLIC_FIELD',field,snippet[:380]);found+=1
+                      if found>=5:break
           for host in ['https://new.land.naver.com','https://hogangnono.com']:
               start=time.monotonic()
               try:
