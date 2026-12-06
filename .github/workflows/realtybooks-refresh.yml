@@ -33,11 +33,15 @@ jobs:
           python realtybooks/scripts/test_asking_index.py
       - name: Refresh configured public sources without model tokens
         run: python -u realtybooks/scripts/daily_refresh.py
+      - name: Assemble current source observations
+        run: python realtybooks/scripts/assemble.py
+      - run: python realtybooks/scripts/test_daily_minimum.py
+      - name: Collect daily minimum evidence
+        id: minimum
+        continue-on-error: true
+        run: python -u realtybooks/scripts/daily_minimum.py
       - name: Validate and package
         run: |
-          python realtybooks/scripts/assemble.py
-          python realtybooks/scripts/test_daily_minimum.py
-          python -u realtybooks/scripts/daily_minimum.py
           python realtybooks/tests/validate_data.py
           node realtybooks/tests/engine.test.cjs
           node realtybooks/tests/registry.test.cjs
@@ -60,6 +64,9 @@ jobs:
             git pull --rebase origin main
             git push
           fi
+      - name: Require usable price observations
+        if: steps.minimum.outcome != 'success'
+        run: exit 1
       - name: Preserve compact run status
         if: always()
         uses: actions/upload-artifact@v4
