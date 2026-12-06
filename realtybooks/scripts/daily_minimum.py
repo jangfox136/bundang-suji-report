@@ -24,7 +24,7 @@ def collect(cid,session,stamp):
  for page in range(1,1001):
   if time.monotonic()>DEADLINE:return list(rows.values()),False,pages,'run time budget exhausted'
   url=f'https://new.land.naver.com/api/articles/complex/{cid}'
-  r=session.get(url,params={'realEstateType':'APT','tradeType':'A1','order':'prc','page':page},timeout=(10,60))
+  r=session.get(url,params={'realEstateType':'APT','tradeType':'A1','order':'prc','page':page},timeout=(5,15))
   pages.append({'url':r.url,'status':r.status_code,'checkedAt':stamp})
   if r.status_code in (401,403,429):return [],False,pages,'access-limited'
   r.raise_for_status();body=r.json()
@@ -39,6 +39,45 @@ def collect(cid,session,stamp):
   if not body['isMoreData']:return list(rows.values()),True,pages,None
   time.sleep(1)
  return list(rows.values()),False,pages,'pagination limit'
+
+def coverage_status(rows):
+ """Distinguish acquisition failure from partial provider samples."""
+ if rows and all(row['complete'] for row in rows):
+  return 'success'
+ if any(row['complete'] or row.get('sampleMinimum') is not None for row in rows):
+  return 'partial'
+ return 'failed'
+
+def public_samples(book, date):
+ """Use attributed sale observations on their original evidence date only."""
+ result=[]
+ for listing in book.get('listings', []):
+  area=listing.get('exclusiveArea') or (listing.get('area') if listing.get('areaKind')=='exclusive' else None)
+  floor=listing.get('floorNumber')
+  price=num(listing.get('price'))
+  checked=listing.get('checkedAt')
+  url=listing.get('sourceUrl', '')
+  if listing.get('tradeType')!='매매' or listing.get('priceUnit')!='만원':
+   continue
+  if isinstance(floor,bool) or not isinstance(floor,(int,float)) or not float(floor).is_integer() or floor<2:
+   continue
+  if not num(area) or not price or not price.is_integer() or not checked or not url.startswith('https://'):
+   continue
+  try:
+   observed=datetime.fromisoformat(checked)
+   if observed.tzinfo is None:
+    continue
+   day=observed.astimezone(timezone(timedelta(hours=9))).date().isoformat()
+  except (ValueError,TypeError):
+   continue
+  if day!=date:
+   continue
+  result.append({'id':str(listing.get('id') or url),'area':float(area),
+                 'price':int(price),'floor':int(floor),'checkedAt':checked,
+                 'sourceUrl':url,'provider':listing.get('provider','공개 매물 관측'),
+                 'scope':'attributed-public-sample'})
+ return result
+
 def main():
  import requests
  global DEADLINE
@@ -61,7 +100,8 @@ def main():
    if results[cid][3]=='access-limited':
     access_status=results[cid][2][-1]['status'];halt=f'HTTP {access_status}'
   except requests.Timeout as e:
-   results[cid]=([],False,[],'request timed out: '+str(e)[:160]);time.sleep(3)
+   results[cid]=([],False,[],type(e).__name__+': '+str(e)[:160]);failures+=1
+   if failures>=3:halt='provider unavailable after three consecutive request timeouts'
   except Exception as e:
    results[cid]=([],False,[],str(e)[:200]);failures+=1
    if failures>=3:halt='three collection errors: '+str(e)[:160]
@@ -73,7 +113,7 @@ def main():
   groups.update(int(t['area']) for t in b.get('transactions',[]) if num(t.get('area')))
   groups.update(int(t['exclusiveArea']) for t in b.get('plans',[]) if num(t.get('exclusiveArea')))
   cids=sorted({str(t['naverComplexId']) for t in types if t.get('naverComplexId')})
-  observed=[];complete=bool(cids);reasons=[]
+  observed=[];samples=public_samples(b,date);complete=bool(cids);reasons=[]
   for cid in cids:
    vals,ok,pages,error=results[cid];observed.extend(vals);complete &= ok
    audits.append({'complexId':b['id'],'providerComplexId':cid,'pages':pages,'complete':ok,'error':error})
@@ -85,20 +125,35 @@ def main():
    eligible={v['id']:v for v in allarea if v['floor'] and v['floor']>=2}
    ok=complete and not any(v['floor'] is None for v in allarea)
    winner=min(eligible.values(),key=lambda x:x['price'],default=None)
-   rows.append({'complexId':b['id'],'name':b['name'],'dong':b['legalDong'],'areaGroup':area,'types':[{k:t.get(k) for k in ['exclusiveArea','supplyArea','typeLabel','provider','sourceUrl']} for t in types if int(t['exclusiveArea'])==area],'minimum':winner['price'] if ok and winner else None,'sampleMinimum':winner['price'] if winner else None,'eligibleCount':len(eligible),'complete':ok,'status':'verified' if ok and winner else 'no-eligible-listings' if ok else 'unconfirmed','reason':'; '.join(reasons) or ('area/floor/mapping unavailable' if not ok else ''),'checkedAt':stamp,'winner':winner,'listings':list(eligible.values())})
+   samplearea=[v for v in samples if int(v['area'])==area]
+   samplewinner=min([*eligible.values(),*samplearea],key=lambda x:x['price'],default=None)
+   rows.append({'complexId':b['id'],'name':b['name'],'dong':b['legalDong'],'areaGroup':area,'types':[{k:t.get(k) for k in ['exclusiveArea','supplyArea','typeLabel','provider','sourceUrl']} for t in types if int(t['exclusiveArea'])==area],'minimum':winner['price'] if ok and winner else None,'sampleMinimum':samplewinner['price'] if samplewinner else None,'sampleWinner':samplewinner,'sampleCount':len(samplearea),'eligibleCount':len(eligible),'complete':ok,'status':'verified' if ok and winner else 'no-eligible-listings' if ok else 'unconfirmed','reason':'; '.join(reasons) or ('area/floor/mapping unavailable' if not ok else ''),'checkedAt':stamp,'winner':winner,'listings':list(eligible.values())})
  dest=ROOT/'data/daily-minimum.json';old=json.loads(dest.read_text()) if dest.exists() else {'days':[]}
+ attempt_rows=list(rows)
+ outcome=coverage_status(attempt_rows)
  existing=next((d for d in old['days'] if d['date']==date),None)
  if existing:
   prior={(r['complexId'],r['areaGroup']):r for r in existing['rows']}
   for i,r in enumerate(rows):
    p=prior.get((r['complexId'],r['areaGroup']))
    if p and p['complete'] and not r['complete']:rows[i]={**p,'latestAttemptAt':stamp,'latestAttemptError':r['reason']}
- day={'date':date,'checkedAt':stamp,'complexCount':len(books),'verifiedRows':sum(r['complete'] for r in rows),'rows':rows,'audit':audits}
+ day={'date':date,'checkedAt':stamp,'complexCount':len(books),'verifiedRows':sum(r['complete'] for r in rows),'priceRows':sum(r.get('minimum') is not None for r in rows),'sampleRows':sum(r.get('sampleMinimum') is not None for r in rows),'rows':rows,'audit':audits}
  old['days']=[d for d in old['days'] if d['date']!=date]+[day];old['days'].sort(key=lambda d:d['date'])
  old.update(schemaVersion=1,scope='성남시 분당구 전체 등록 단지 · 전체 전용 정수㎡ · 매매 · 확인층 2층 이상 · 가격 상한 없음',method='전용 소수점 버림. A/B 합산. 출처별 매물번호 중복 제거. 통합단지 귀속 불명·층 불명·조회 실패는 전수 최저 미확인. 과거 정상 관측의 날짜를 갱신하지 않음.')
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(old,ensure_ascii=False,separators=(',',':')));tmp.replace(dest)
  statuspath=ROOT/'data/daily-status.json';status=json.loads(statuspath.read_text())
- status['steps'].append({'name':'daily-minimum','checkedAt':stamp,'status':'success' if all(r['complete'] for r in rows) else 'partial','verifiedRows':day['verifiedRows'],'totalRows':len(rows),'complexCount':len(books),'accessLimited':access_status is not None,'accessHttpStatus':access_status,'stopReason':halt,'collectionErrors':dict(Counter(error for _,_,_,error in results.values() if error))})
- if not all(r['complete'] for r in rows):status['status']='partial'
- statuspath.write_text(json.dumps(status,ensure_ascii=False));print(json.dumps(status['steps'][-1]))
+ stage={'name':'daily-minimum','checkedAt':stamp,'status':outcome,
+        'verifiedRows':sum(r['complete'] for r in attempt_rows),'priceRows':sum(r.get('minimum') is not None for r in attempt_rows),
+        'sampleRows':sum(r.get('sampleMinimum') is not None for r in attempt_rows),'retainedRows':sum(r is not p for r,p in zip(rows,attempt_rows)),'totalRows':len(rows),'complexCount':len(books),
+        'accessLimited':access_status is not None,'accessHttpStatus':access_status,
+        'stopReason':halt,
+        'attemptedProviderComplexes':sum(1 for _,_,pages,error in results.values() if pages or error and not error.startswith('not attempted:') and error!='merged-complex ownership unresolved'),
+        'collectionErrors':dict(Counter(error for _,_,_,error in results.values() if error))}
+ status['steps']=[step for step in status.get('steps',[]) if step.get('name')!='daily-minimum']+[stage]
+ status['status']='failed' if outcome=='failed' else 'partial' if outcome=='partial' or any(step.get('status')!='success' for step in status['steps']) else 'success'
+ statuspath.write_text(json.dumps(status,ensure_ascii=False))
+ print(json.dumps(stage),flush=True)
+ if outcome=='failed':
+  raise SystemExit('No verified coverage or current attributable sale prices; retained daily evidence, publication must report collection failure.')
+
 if __name__=='__main__':main()
