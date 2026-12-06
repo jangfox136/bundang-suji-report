@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 import daily_minimum
-from daily_minimum import normalize,collect,coverage_status,public_samples,normalize_hogang,collect_public_samples,verified_area_pair,collect_naver
+from daily_minimum import normalize,collect,coverage_status,public_samples,normalize_hogang,collect_public_samples,verified_area_pair,collect_naver,retain_same_day
 class Response:
  status_code=200;url='public-test'
  def __init__(self,data):self.data=data
@@ -100,5 +100,22 @@ class Tests(unittest.TestCase):
    results,stop,status=collect_naver({'123':{'book'}},Session([]),'now',enabled=True)
   request.assert_called_once()
   self.assertTrue(results['123'][1])
+
+ def test_failed_retry_retains_sample_original_evidence_time(self):
+  winner={'price':200000,'checkedAt':'2026-12-06T11:32:04+09:00'}
+  old={'complexId':'a','areaGroup':84,'complete':False,'sampleMinimum':200000,
+       'sampleWinner':winner,'sampleCount':1}
+  failed={'complexId':'a','areaGroup':84,'complete':False,'sampleMinimum':None,
+          'sampleWinner':None,'reason':'source unavailable'}
+  rows=retain_same_day([old],[failed],'2026-12-06T16:00:00+09:00')
+  self.assertEqual(rows[0]['sampleMinimum'],200000)
+  self.assertEqual(rows[0]['sampleWinner']['checkedAt'],winner['checkedAt'])
+  self.assertEqual(rows[0]['latestAttemptError'],'source unavailable')
+  self.assertEqual(coverage_status([failed]),'failed')
+ def test_new_valid_sample_replaces_prior_without_carrying_low_price(self):
+  old={'complexId':'a','areaGroup':84,'complete':False,'sampleMinimum':200000,
+       'sampleWinner':{'price':200000}}
+  current={**old,'sampleMinimum':210000,'sampleWinner':{'price':210000}}
+  self.assertIs(retain_same_day([old],[current],'now')[0],current)
 
 if __name__=='__main__':unittest.main()

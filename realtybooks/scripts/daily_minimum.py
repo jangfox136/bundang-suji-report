@@ -188,6 +188,21 @@ def collect_naver(owners, session, stamp, enabled=None):
   time.sleep(1)
  return results,halt,access_status
 
+def retain_same_day(previous, rows, stamp):
+ """Retain successful observations with their original evidence timestamps."""
+ prior={(row['complexId'],row['areaGroup']):row for row in previous}
+ retained=[]
+ for row in rows:
+  old=prior.get((row['complexId'],row['areaGroup']))
+  if old and old.get('complete') and not row['complete']:
+   row={**old,'latestAttemptAt':stamp,'latestAttemptError':row.get('reason')}
+  elif old and old.get('sampleWinner') and row.get('sampleMinimum') is None:
+   row={**row,'sampleMinimum':old['sampleMinimum'],'sampleWinner':old['sampleWinner'],
+        'sampleCount':old.get('sampleCount',0),'latestAttemptAt':stamp,
+        'latestAttemptError':row.get('reason')}
+  retained.append(row)
+ return retained
+
 def main():
  import requests
  global DEADLINE
@@ -227,10 +242,7 @@ def main():
  outcome=coverage_status(attempt_rows)
  existing=next((d for d in old['days'] if d['date']==date),None)
  if existing:
-  prior={(r['complexId'],r['areaGroup']):r for r in existing['rows']}
-  for i,r in enumerate(rows):
-   p=prior.get((r['complexId'],r['areaGroup']))
-   if p and p['complete'] and not r['complete']:rows[i]={**p,'latestAttemptAt':stamp,'latestAttemptError':r['reason']}
+  rows=retain_same_day(existing['rows'],rows,stamp)
  day={'date':date,'checkedAt':stamp,'complexCount':len(books),'verifiedRows':sum(r['complete'] for r in rows),'priceRows':sum(r.get('minimum') is not None for r in rows),'sampleRows':sum(r.get('sampleMinimum') is not None for r in rows),'rows':rows,'audit':audits}
  old['days']=[d for d in old['days'] if d['date']!=date]+[day];old['days'].sort(key=lambda d:d['date'])
  old.update(schemaVersion=1,scope='성남시 분당구 전체 등록 단지 · 전체 전용 정수㎡ · 매매 · 확인층 2층 이상 · 가격 상한 없음',method='전용 소수점 버림. A/B 합산. 출처별 매물번호 중복 제거. 통합단지 귀속 불명·층 불명·조회 실패는 전수 최저 미확인. 과거 정상 관측의 날짜를 갱신하지 않음.')
