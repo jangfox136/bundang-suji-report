@@ -1,77 +1,40 @@
-name: Check alternative listing API contracts
+name: Verify replaced source and public publication
 on:
-  workflow_dispatch:
   push:
     paths: ['.github/workflows/realtybooks-api-options.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  probe:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 3
     steps:
+      - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: pip install requests
-      - name: Verify public listing response contracts
+      - name: Test retired source and evidence retention
+        run: python realtybooks/scripts/test_daily_minimum.py
+      - name: Verify actual published current source result
         run: |
           python -u - <<'PY'
-          import requests,json,time
-          session=requests.Session()
-          session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
-          def shape(value,depth=0):
-           if isinstance(value,dict):
-            return {key:shape(item,depth+1) for key,item in value.items()} if depth<3 else list(value)
-           if isinstance(value,list):
-            return {'count':len(value),'first':shape(value[0],depth+1) if value else None}
-           return value if value is None or isinstance(value,(int,float,bool)) else '<string>'
-          def probe(path,params):
-           start=time.monotonic()
-           try:
-            response=session.get('https://hogangnono.com'+path,params=params,timeout=(5,10))
-            print('HTTP',response.url,response.status_code,round(time.monotonic()-start,2),flush=True)
-            body=response.json()
-            print('SHAPE',json.dumps(shape(body),ensure_ascii=False)[:7000],flush=True)
-            if response.status_code!=200:
-             print('VALIDATION',str({key:body.get(key) for key in ['status','error','message']})[:500],flush=True)
-            return body.get('data',{}) if response.status_code==200 else {}
-           except Exception as error:
-            print('REQUEST_ERROR',type(error).__name__,str(error)[:120],flush=True)
-            return {}
-          for apt in ['5d3f8']:
-           probe('/api/v2/item-catalogs/summaries',{'aptHash':apt,'isAptDetail':'false','tradeTypes':'0','offset':0,'limit':15})
-           probe('/api/v2/apts/'+apt+'/items',{'tradeTypes':'0','offset':0,'limit':15})
-          probe('/api/v2/item-catalogs/local',{'regionCode':'41135','tradeTypes':'0','offset':0,'limit':15,'includeOfferItem':'false'})
+          import json,time,urllib.request
+          base='https://jangfox136.github.io/bundang-suji-report/realtybooks/'
+          for attempt in range(6):
+           with urllib.request.urlopen(base+'data/daily-status.json?verify='+str(time.time()),timeout=10) as response:
+            document=json.load(response)
+           stage=next(step for step in reversed(document['steps']) if step['name']=='daily-minimum')
+           if stage.get('runId')=='47623782156':break
+           time.sleep(5)
+          else:raise AssertionError('Current collection has not propagated to the public site')
+          assert stage.get('naverEnabled') is False,stage
+          assert stage['attemptedProviderComplexes']==0,stage
+          errors={**stage.get('collectionErrors',{}),**stage.get('sourceSamples',{}).get('errors',{})}
+          assert not any('timeout' in key.lower() or 'timed out' in key.lower() for key in errors),errors
+          assert stage['sampleRows']>0,stage
+          print('PUBLISHED_RESULT',json.dumps({key:stage.get(key) for key in ['runId','completedAt','status','sampleRows','verifiedRows','totalRows','naverEnabled','attemptedProviderComplexes']},ensure_ascii=False))
+          print('VERIFIED_TIMEOUT_COUNT',0)
           
-          for params in [
-           {'aptHash':'5d3f8','isAptDetail':'false','offset':0,'limit':15},
-           {'aptHash':'5d3f8','isAptDetail':'false','tradeTypes[]':'0','offset':0,'limit':15}]:
-           probe('/api/v2/item-catalogs/summaries',params)
-          probe('/api/v2/item-catalogs/local',{'regionCode':'41135','offset':0,'limit':15})
-          probe('/api/v2/item-catalogs/6476471',{'tradeType':0,'offset':0,'limit':15})
-          import re,urllib.parse
-          try:
-           page=session.get('https://kbland.kr',timeout=(5,10))
-           print('ALTERNATE_HOST','kbland',page.status_code,flush=True)
-           scripts=re.findall(r'<script[^>]+src=["\x27]([^"\x27]+)',page.text)
-           print('KB_SCRIPT_ASSETS',json.dumps(scripts[-8:]),flush=True)
-           matches=set()
-           for source in scripts[-10:]:
-            address=urllib.parse.urljoin('https://kbland.kr',source)
-            if not address.startswith('https://'):continue
-            script=session.get(address,timeout=(5,10))
-            for path in re.findall(r'["\x27]([^"\x27]*?(?:land-property|propList|propertyList|saleList|매물목록|물건목록)[^"\x27]*?)["\x27]',script.text):
-             if len(path)<180:matches.add(path)
-            for term in ['매물목록','getPropList','PropertyListPage']:
-             for hit in list(re.finditer(re.escape(term),script.text))[:3]:
-              print('KB_REQUEST_CONTRACT',term,script.text[max(0,hit.start()-550):hit.end()+300],flush=True)
-           print('KB_PUBLIC_API_PATHS',json.dumps(sorted(matches)[:20],ensure_ascii=False),flush=True)
-          except Exception as error:print('KB_DIAGNOSTIC',type(error).__name__,str(error)[:120],flush=True)
-          try:
-           script=session.get('https://static.hogangnono.com/dist/261204.2/74021cb5ab/web/desktop.js',timeout=(5,10)).text
-           for term in ['z.setHeaders=function','z.defaultHeaders[H.PLATFORM]','H.PLATFORM]:','H.APP_NAME]:']:
-            position=script.find(term)
-            if position>=0:print('PUBLIC_CLIENT_CONFIG',term,script[max(0,position-90):position+600],flush=True)
-          except Exception as error:print('CLIENT_CONFIG_ERROR',type(error).__name__,flush=True)
           PY
