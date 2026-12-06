@@ -46,7 +46,7 @@ def collect(item):
  endpoint=f'https://hogangnono.com/api/v2/apts/{key}/items'
  try:
   payload=request(session,endpoint).json();d=data(payload)
-  row['marketObservation']={'sourceUrl':endpoint,'checkedAt':NOW,'publicItemCount':d.get('aptItemTotalCount'),'items':[{k:v for k,v in x.items() if k in ['id','itemId','tradeType','price','deposit','rent','monthlyRent','privateArea','supplyArea','floor','direction','updatedAt','createdAt','status']} for x in d.get('aptItems',[])],'scope':'해당 서비스의 익명 공개 매물 응답 · 전체 포털 매물 전수 아님'}
+  row['marketObservation']={'sourceUrl':endpoint,'checkedAt':NOW,'publicItemCount':d.get('aptItemTotalCount'),'items':[{k:v for k,v in x.items() if k in ['id','itemId','tradeType','price','deposit','rent','monthlyRent','privateArea','supplyArea','sizeM2','sizeContractM2','floor','direction','updatedAt','createdAt','status','itemStatus','aptHash','areaHoId','danjiRoomType','danjiRoomTypeId']} for x in d.get('aptItems',[])],'scope':'해당 서비스의 익명 공개 매물 응답 · 전체 포털 매물 전수 아님'}
  except Exception as e:row['marketObservation']={'sourceUrl':endpoint,'checkedAt':NOW,'error':str(e)[:150]}
  return row
 def checkpoint():
