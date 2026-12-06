@@ -1,0 +1,47 @@
+name: Check alternative listing API contracts
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/realtybooks-api-options.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - name: Verify public listing response contracts
+        run: |
+          python -u - <<'PY'
+          import requests,json,time
+          session=requests.Session()
+          session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
+          def shape(value,depth=0):
+           if isinstance(value,dict):
+            return {key:shape(item,depth+1) for key,item in value.items()} if depth<3 else list(value)
+           if isinstance(value,list):
+            return {'count':len(value),'first':shape(value[0],depth+1) if value else None}
+           return value if value is None or isinstance(value,(int,float,bool)) else '<string>'
+          def probe(path,params):
+           start=time.monotonic()
+           try:
+            response=session.get('https://hogangnono.com'+path,params=params,timeout=(5,10))
+            print('HTTP',response.url,response.status_code,round(time.monotonic()-start,2),flush=True)
+            body=response.json()
+            print('SHAPE',json.dumps(shape(body),ensure_ascii=False)[:7000],flush=True)
+            if response.status_code!=200:
+             print('VALIDATION',str(body.get('message') or body.get('error') or '')[:350],flush=True)
+            return body.get('data',{}) if response.status_code==200 else {}
+           except Exception as error:
+            print('REQUEST_ERROR',type(error).__name__,str(error)[:120],flush=True)
+            return {}
+          for apt in ['5d3f8','5dcb2']:
+           probe('/api/v2/item-catalogs/summaries',{'aptHash':apt,'isAptDetail':'false','tradeTypes':'0','offset':0,'limit':15})
+           probe('/api/v2/apts/'+apt+'/items',{'tradeTypes':'0','offset':0,'limit':15})
+          probe('/api/v2/item-catalogs/local',{'regionCode':'41135','tradeTypes':'0','offset':0,'limit':15,'includeOfferItem':'false'})
+          
+          PY
