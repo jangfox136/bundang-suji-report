@@ -206,19 +206,21 @@ def retain_same_day(previous, rows, stamp):
 def main():
  import requests
  global DEADLINE
- DEADLINE=time.monotonic()+900
+ DEADLINE=time.monotonic()+min(2400,max(60,float(os.environ.get('REALTYBOOKS_MINIMUM_BUDGET_SECONDS','900'))))
  stamp=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds');date=stamp[:10]
  manifest=json.loads((ROOT/'data/manifest.json').read_text());books=[json.loads((ROOT/'data/books'/f"{c['id']}.json").read_text()) for c in manifest['complexes']]
  owners=defaultdict(set)
  for b in books:
   for t in b.get('sourceTypes',[]):
    if t.get('naverComplexId'):owners[str(t['naverComplexId'])].add(b['id'])
- from minimum_recovery import PublicSession,collect_daangn_samples
+ from minimum_recovery import PublicSession,collect_daangn_samples,prioritize_sources
+ previous_status=json.loads((ROOT/'data/daily-status.json').read_text(encoding='utf-8'))
+ books=prioritize_sources(books,previous_status)
  session=PublicSession(lambda:DEADLINE);session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
+ results,halt,access_status=collect_naver(owners,session,stamp)
  live_samples,sample_audit=collect_public_samples(books,session)
  daangn_samples,daangn_audit=collect_daangn_samples(books,session,lambda:DEADLINE)
  for bid,values in daangn_samples.items():live_samples[bid].extend(values)
- results,halt,access_status=collect_naver(owners,session,stamp)
  rows=[];audits=[]
  for b in books:
   types=b.get('sourceTypes',[]);groups={int(t['exclusiveArea']) for t in types if num(t.get('exclusiveArea'))}

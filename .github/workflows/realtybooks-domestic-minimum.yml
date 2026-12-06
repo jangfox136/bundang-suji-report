@@ -1,0 +1,106 @@
+name: Collect minimum from a configured domestic runner
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 21,3,9,14 * * *'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: realtybooks-refresh
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: vars.REALTYBOOKS_DOMESTIC_READY == '1'
+    runs-on: [self-hosted, realtybooks-kr]
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install requests
+      - name: Verify anonymous source connectivity before enabling collection
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json,requests
+          root=Path('realtybooks/data')
+          manifest=json.loads((root/'manifest.json').read_text(encoding='utf-8'))
+          cid=None
+          for book in manifest['complexes']:
+              data=json.loads((root/'books'/(book['id']+'.json')).read_text(encoding='utf-8'))
+              cid=next((str(t['naverComplexId']) for t in data.get('sourceTypes',[]) if t.get('naverComplexId')),None)
+              if cid:break
+          if not cid:raise SystemExit('No verified provider complex mapping')
+          r=requests.get('https://new.land.naver.com/api/articles/complex/'+cid,
+                         params={'realEstateType':'APT','tradeType':'A1','order':'prc','page':1},
+                         headers={'User-Agent':'RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'},
+                         timeout=(4,12),allow_redirects=False)
+          r.raise_for_status()
+          body=r.json()
+          if not isinstance(body.get('articleList'),list) or not isinstance(body.get('isMoreData'),bool):
+              raise SystemExit('Anonymous listing schema not verified; stop without enabling the collector')
+          print('Anonymous source connection and pagination schema verified')
+          PY
+      - run: |
+          python realtybooks/scripts/test_daily_minimum.py
+          python realtybooks/scripts/test_minimum_recovery.py
+      - name: Collect attributed listing evidence
+        id: minimum
+        continue-on-error: true
+        env:
+          REALTYBOOKS_NAVER_ENABLED: '1'
+          REALTYBOOKS_MINIMUM_BUDGET_SECONDS: '2400'
+        run: python -u realtybooks/scripts/daily_minimum.py
+      - name: Save observations with original evidence dates
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add realtybooks/data/daily-minimum.json realtybooks/data/daily-status.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Record minimum evidence from configured domestic runner'
+            git pull --rebase origin main
+            git push
+          fi
+      - name: Report current coverage
+        if: always()
+        run: python realtybooks/scripts/minimum_health.py --summary
+      - name: Require current observations
+        if: steps.minimum.outcome == 'failure'
+        run: exit 1
+  deploy:
+    needs: collect
+    if: always() && needs.collect.result != 'skipped' && !cancelled()
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: '.'
+      - uses: actions/deploy-pages@v4
+        id: deployment
+  coverage:
+    needs: [collect, deploy]
+    if: always() && needs.collect.result != 'skipped' && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - run: python realtybooks/scripts/minimum_health.py
