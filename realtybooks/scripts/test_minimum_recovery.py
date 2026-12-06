@@ -48,4 +48,9 @@ class Tests(unittest.TestCase):
   self.assertFalse(assess(data,'2026-12-07')['healthy'])
   row['complete']=True
   self.assertTrue(assess(data,'2026-12-06')['healthy'])
+ def test_time_budget_does_not_starve_the_same_complexes_each_run(self):
+  from minimum_recovery import prioritize_sources
+  books=[{'id':key} for key in ['a','b','c']]
+  status={'steps':[{'name':'daily-minimum','daangnSamples':{'checkedComplexIds':['a','b']}}]}
+  self.assertEqual([book['id'] for book in prioritize_sources(books,status)],['c','a','b'])
 if __name__=='__main__':unittest.main()

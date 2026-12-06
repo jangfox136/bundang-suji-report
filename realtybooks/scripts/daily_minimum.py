@@ -213,7 +213,9 @@ def main():
  for b in books:
   for t in b.get('sourceTypes',[]):
    if t.get('naverComplexId'):owners[str(t['naverComplexId'])].add(b['id'])
- from minimum_recovery import PublicSession,collect_daangn_samples
+ from minimum_recovery import PublicSession,collect_daangn_samples,prioritize_sources
+ previous_status=json.loads((ROOT/'data/daily-status.json').read_text(encoding='utf-8'))
+ books=prioritize_sources(books,previous_status)
  session=PublicSession(lambda:DEADLINE);session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
  live_samples,sample_audit=collect_public_samples(books,session)
  daangn_samples,daangn_audit=collect_daangn_samples(books,session,lambda:DEADLINE)

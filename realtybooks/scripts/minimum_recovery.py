@@ -50,7 +50,7 @@ def collect_daangn_samples(books, session, deadline):
   if re.fullmatch(r'https://realty.daangn.com/complexes/\d+/?',url or ''):
    owners[url].append(book)
  samples=defaultdict(list);errors=Counter();failures=0
- audit={'mappedEndpoints':len(owners),'attempted':0,'listingPages':0}
+ audit={'mappedEndpoints':len(owners),'attempted':0,'listingPages':0,'checkedComplexIds':[]}
  for url,peers in owners.items():
   if len(peers)!=1:
    errors['provider complex ownership unresolved']+=1
@@ -79,6 +79,7 @@ def collect_daangn_samples(books, session, deadline):
      errors[type(error).__name__+': '+str(error)[:100]]+=1
      if getattr(session,'blocked',{}).get('realty.daangn.com'):raise
     time.sleep(.35)
+   audit['checkedComplexIds'].append(book['id'])
    failures=0
   except Exception as error:
    errors[type(error).__name__+': '+str(error)[:100]]+=1;failures+=1
@@ -86,3 +87,9 @@ def collect_daangn_samples(books, session, deadline):
   time.sleep(.35)
  audit.update(eligibleSampleCount=sum(len(rows) for rows in samples.values()),errors=dict(errors))
  return samples,audit
+
+def prioritize_sources(books, status):
+ """Rotate completed complexes behind those skipped on the previous run."""
+ stage=next((s for s in status.get('steps',[]) if s.get('name')=='daily-minimum'),{})
+ checked=set(stage.get('daangnSamples',{}).get('checkedComplexIds',[]))
+ return sorted(books,key=lambda book:book['id'] in checked)
