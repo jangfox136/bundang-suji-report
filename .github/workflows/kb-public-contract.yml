@@ -8,15 +8,29 @@ permissions:
 jobs:
   contract:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
       - run: |
           python -m pip install requests
           python -u - <<'PY'
-          import requests,re
+          import requests,re,json
           s=requests.Session();s.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
-          js=s.get('https://static.hogangnono.com/dist/261204.2/74021cb5ab/web/desktop.js',timeout=(4,12)).text
-          for term in ['/item-catalogs/summaries','/item-catalogs/local','getItemCatalogSummaries','PLATFORM:','APP_NAME:','setHeaders({','getItemCatalogs']:
+          r=s.get('https://static.hogangnono.com/dist/261204.2/74021cb5ab/web/desktop.js',timeout=(4,12));r.encoding='utf-8';js=r.text
+          for term in ['H.PLATFORM','H.APP_NAME','setHeaders({','6712:function','ApiCommon=']:
               for m in list(re.finditer(re.escape(term),js))[:4]:
-                  print('PUBLIC_CONTRACT',term,js[max(0,m.start()-1100):m.end()+1500])
+                  print('REQUEST_CONTRACT',term,js[max(0,m.start()-250):m.end()+900])
+          def shape(v,depth=0):
+              if isinstance(v,dict):return {k:shape(x,depth+1) for k,x in v.items()} if depth<4 else list(v)
+              if isinstance(v,list):return {'count':len(v),'first':shape(v[0],depth+1) if v else None}
+              return v if v is None or isinstance(v,(int,float,bool)) else '<string>'
+          for path in ['/apt/5d3f8','/apt/5d3f8/item-catalog']:
+              r=s.get('https://hogangnono.com'+path,timeout=(4,12));print('PAGE',path,r.status_code)
+              if r.status_code in (401,403,429):break
+              match=re.search(r'<script[^>]*id="__HGNN_DATA__"[^>]*>(.*?)</script>',r.text,re.S)
+              if not match:continue
+              body=json.loads(match[1])
+              for q in body.get('queryState',{}).get('queries',[]):
+                  key=str(q.get('queryKey'))
+                  if 'item' in key.lower() or 'catalog' in key.lower():
+                      print('PAGE_QUERY',key[:1000],json.dumps(shape(q.get('state',{}).get('data')),ensure_ascii=False)[:10000])
           PY
