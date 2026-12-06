@@ -80,6 +80,17 @@ jobs:
                   if any(label in snippet for label in labels):
                       print('PUBLIC_FIELD',field,snippet[:380]);found+=1
                       if found>=5:break
+          for field in ['sizeM2','sizeContractM2','item.deposit','formatPrice:function','formatPrice=']:
+              count=0
+              for match in re.finditer(re.escape(field),js):
+                  print('EXACT_FIELD',field,js[max(0,match.start()-120):match.end()+200])
+                  count+=1
+                  if count>=5:break
+          for match in re.finditer(r'deposit',js):
+              snippet=js[max(0,match.start()-100):match.end()+160]
+              if 'formatPrice' in snippet or '만원' in snippet:
+                  if 'depositMin' not in snippet and 'depositMax' not in snippet:print('DEPOSIT_FORMAT',snippet)
+                  if 'formatPrice' in snippet:break
           for host in ['https://new.land.naver.com','https://hogangnono.com']:
               start=time.monotonic()
               try:
