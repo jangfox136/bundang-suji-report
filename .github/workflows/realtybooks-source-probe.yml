@@ -53,6 +53,24 @@ jobs:
                       allowed=['id','itemId','tradeType','price','deposit','rent','monthlyRent','privateArea','supplyArea','floor','direction','updatedAt','createdAt','status','price1','price2','area','areaPrivate','areaSupply','salePrice','dealPrice','space','space2','supplySpace','exclusiveSpace','sizeM2','sizeContractM2','itemStatus','itemSource','danjiRoomType','floorPlan','areaHoId','danjiRoomTypeId']
                       print('LIVE_SAFE_FIELDS',json.dumps([{k:v for k,v in item.items() if k in allowed} for item in items[:2]],ensure_ascii=False))
               except Exception as e:print('LIVE_ERROR',type(e).__name__,str(e)[:160])
+          import re, html
+          from urllib.parse import urljoin
+          page=requests.get('https://hogangnono.com/apt/5d3f8',timeout=(8,15)).text
+          plain=html.unescape(re.sub('<[^>]+>',' ',re.sub(r'<(script|style)\\b[\\s\\S]*?</\\1>',' ',page)))
+          plain=re.sub(r'\\s+',' ',plain)
+          print('PUBLIC_PRICE_LABELS',re.findall(r'(?:매매|전세|월세|전용|공급)\\s*[0-9.,억만원㎡m² /]{1,35}',plain)[:12])
+          scripts=re.findall(r'<script[^>]+src=["\\\']([^"\\\']+)',page)
+          emitted=0
+          for src in scripts[-15:]:
+              if emitted>=6:break
+              try:
+                  js=requests.get(urljoin('https://hogangnono.com',src),timeout=(5,8)).text
+                  for match in re.finditer('tradeType',js):
+                      snippet=js[max(0,match.start()-160):match.end()+220]
+                      if any(label in snippet for label in ['매매','전세','월세']):
+                          print('PUBLIC_ENUM',src,snippet[:380]);emitted+=1
+                          if emitted>=6:break
+              except requests.RequestException:pass
           for host in ['https://new.land.naver.com','https://hogangnono.com']:
               start=time.monotonic()
               try:
