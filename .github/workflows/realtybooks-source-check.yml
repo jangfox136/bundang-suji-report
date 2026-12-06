@@ -1,4 +1,4 @@
-name: Check public KB listing availability
+name: Verify public minimum publication
 on:
   push:
     branches: [main]
@@ -6,43 +6,34 @@ on:
 permissions:
   contents: read
 jobs:
-  source:
+  publication:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - run: pip install requests
-      - name: Verify anonymous list response without credentials
+      - run: npm install --no-save --package-lock=false jsdom@26
+      - name: Verify the deployed page with live published data
         run: |
-          python -u - <<'PY'
-          import requests,json,re
-          s=requests.Session();s.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
-          s.headers['Referer']='https://kbland.kr/'
-          js=s.get('https://kbland.kr/pc.property.426a2828dca990b33a81.js',timeout=(4,12)).text
-          for term in ['getComplexPropertyList:function']:
-              n=js.find(term)
-              print('CONTRACT',js[n:n+3100])
-          args={'단지기본일련번호':4656,'매물종별구분':'01'}
-          r=s.get('https://api.kbland.kr/land-complex/complex/brif',params=args,timeout=(4,12),allow_redirects=False)
-          print('BRIF_HTTP',r.status_code)
-          if r.status_code in (401,403,429):raise SystemExit()
-          body=r.json();data=body.get('dataBody',{}).get('data',{})
-          print('BRIF_STATUS',json.dumps(body.get('dataHeader',{}),ensure_ascii=False))
-          print('BRIF_FIELDS',list(data))
-          args.update({'매물거래구분':'1','페이지번호':1,'페이지목록수':30,'중복타입':'01','정렬타입':'date','honeyYn':'0','전자계약여부':'0','비대면대출여부':'0','클린주택여부':'0'})
-          r=s.post('https://api.kbland.kr/land-property/propList/main',json=args,timeout=(4,12),allow_redirects=False)
-          print('LIST_HTTP',r.status_code)
-          if r.status_code in (401,403,429):raise SystemExit()
-          body=r.json()
-          print('LIST_STATUS',json.dumps(body.get('dataHeader',{}),ensure_ascii=False))
-          data=body.get('dataBody',{}).get('data',{})
-          print('LIST_FIELDS',list(data) if isinstance(data,dict) else str(data)[:200])
-          if isinstance(data,dict):
-              rows=data.get('propertyList',[])
-              print('LIST_TOTALS',json.dumps({k:v for k,v in data.items() if k!='propertyList' and isinstance(v,(int,float))},ensure_ascii=False))
-              for row in rows[:2]:
-                  print('ROW_KEYS',list(row))
-                  print('ROW_SAFE_FIELDS',json.dumps({k:v for k,v in row.items() if any(x in k for x in ['면적','금액','층수','매물거래구분','단지기본일련번호'])},ensure_ascii=False))
-          PY
+          node - <<'JS'
+          const assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+          (async()=>{
+            const base='https://jangfox136.github.io/bundang-suji-report/realtybooks/';
+            async function text(path){const r=await fetch(base+path);assert(r.ok,path+' HTTP '+r.status);return r.text()}
+            const html=await text('minimum.html'),helper=await text('minimum-view.js');
+            assert(html.includes('수집된 최저호가'));
+            const daily=JSON.parse(await text('data/daily-minimum.json'));
+            const history=JSON.parse(await text('data/asking-history.json'));
+            const dom=new JSDOM(html,{runScripts:'outside-only',url:base+'minimum.html'});
+            dom.window.fetch=async url=>({ok:true,json:async()=>url.includes('asking-history')?history:daily});
+            dom.window.eval(helper);
+            dom.window.eval([...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1]);
+            await new Promise(resolve=>setTimeout(resolve,40));
+            const info=dom.window.document.querySelector('#info').textContent;
+            assert(!info.includes('읽는 중')&&!info.includes('불러오지 못'));
+            const count=dom.window.document.querySelectorAll('#rows tr').length;
+            const latest=[...daily.days].sort((a,b)=>b.date.localeCompare(a.date))[0];
+            assert.equal(count,latest.rows.length);
+            console.log('PUBLISHED_MINIMUM_PAGE',info);
+            console.log('PUBLISHED_ROWS',count);
+            dom.window.close();
+          })().catch(error=>{console.error(error);process.exitCode=1});
+          JS
