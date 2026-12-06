@@ -13,15 +13,27 @@ jobs:
       - run: |
           python -m pip install requests
           python -u - <<'PY'
-          import requests,re
+          import requests,json
           s=requests.Session()
-          s.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
-          js=s.get('https://kbland.kr/chunk-common.426a2828dca990b33a81.js',timeout=(4,12)).text
-          start=js.find('"0bbd":function')
-          stop=re.search(r'},"[a-f0-9]{4}":function',js[start+20:])
-          module=js[start:start+20+stop.start()] if stop else js[start:start+20000]
-          print('PUBLIC_API_MODULE_LENGTH',len(module))
-          for term in ['post:function','dataHeader','dataBody','JSON.stringify','Content-Type','axios','baseURL']:
-              for m in list(re.finditer(re.escape(term),module))[:3]:
-                  print('REQUEST_SERIALIZATION',term,module[max(0,m.start()-250):m.end()+650])
+          s.headers.update({'User-Agent':'RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)','Referer':'https://kbland.kr/','WebService':'1'})
+          args={'단지기본일련번호':4656,'매물종별구분':'01'}
+          r=s.get('https://api.kbland.kr/land-complex/complex/brif',params=args,timeout=(4,12))
+          print('BRIF',r.status_code)
+          if r.status_code in (401,403,429):raise SystemExit()
+          data=r.json().get('dataBody',{}).get('data')
+          if not isinstance(data,dict):raise SystemExit('Anonymous complex response missing')
+          data.update({'매물거래구분':'1','면적일련번호':'','페이지번호':1,'페이지목록수':10,'중복타입':'01','정렬타입':'date','honeyYn':'0','전자계약여부':'0','비대면대출여부':'0','클린주택여부':'0'})
+          try:
+              r=s.post('https://api.kbland.kr/land-property/propList/main',json=data,timeout=(4,12),allow_redirects=False)
+              print('PUBLIC_LIST_HTTP',r.status_code)
+              if r.status_code in (401,403,429):raise SystemExit()
+              body=r.json();print('PUBLIC_LIST_STATUS',json.dumps(body.get('dataHeader',{}),ensure_ascii=False))
+              info=body.get('dataBody',{}).get('data',{})
+              print('PUBLIC_LIST_FIELDS',list(info) if isinstance(info,dict) else str(info)[:200])
+              if isinstance(info,dict):
+                  print('PUBLIC_LIST_TOTALS',json.dumps({k:v for k,v in info.items() if k!='propertyList' and isinstance(v,(int,float))},ensure_ascii=False))
+                  for row in info.get('propertyList',[])[:2]:
+                      print('ROW_KEYS',list(row))
+                      print('ROW_NUMERIC_FIELDS',json.dumps({k:v for k,v in row.items() if any(x in k for x in ['면적','금액','층수','매물거래구분','단지기본일련번호'])},ensure_ascii=False))
+          except requests.RequestException as e:print('PUBLIC_LIST_UNAVAILABLE',type(e).__name__,str(e)[:140])
           PY
