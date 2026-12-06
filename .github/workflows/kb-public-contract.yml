@@ -1,0 +1,27 @@
+name: Inspect KB public API serialization
+on:
+  push:
+    branches: ['fix/daily-minimum-recovery']
+    paths: ['.github/workflows/kb-public-contract.yml']
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          python -m pip install requests
+          python -u - <<'PY'
+          import requests,re
+          s=requests.Session()
+          s.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
+          js=s.get('https://kbland.kr/chunk-common.426a2828dca990b33a81.js',timeout=(4,12)).text
+          start=js.find('"0bbd":function')
+          stop=re.search(r'},"[a-f0-9]{4}":function',js[start+20:])
+          module=js[start:start+20+stop.start()] if stop else js[start:start+20000]
+          print('PUBLIC_API_MODULE_LENGTH',len(module))
+          for term in ['post:function','dataHeader','dataBody','JSON.stringify','Content-Type','axios','baseURL']:
+              for m in list(re.finditer(re.escape(term),module))[:3]:
+                  print('REQUEST_SERIALIZATION',term,module[max(0,m.start()-250):m.end()+650])
+          PY
