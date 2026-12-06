@@ -38,6 +38,16 @@ jobs:
                   for term in ['propList','listByComplex','listByHscm','/land-property','ComplexPropertyListPage']:
                       for m in list(re.finditer(re.escape(term),js))[:12]:
                           print('KB_CONTRACT',term,js[max(0,m.start()-700):m.end()+900])
+
+                            if '/pc.' in asset:
+                                pairs=re.findall(r'"([^"]*property[^"]*)":"([a-f0-9]{12,40})"',js)
+                                print('KB_PROPERTY_CHUNKS',json.dumps(pairs[:10]))
+                                for name,version in pairs[:8]:
+                                    text=get('https://kbland.kr/'+name+'.'+version+'.js').text
+                                    for term in ['/propList/','/propList2/','단지매물','getPropertyList','isLogin']:
+                                        for m in list(re.finditer(re.escape(term),text))[:6]:
+                                            print('KB_LIST_CONTRACT',name,term,text[max(0,m.start()-500):m.end()+1000])
+
           except Exception as e:print('KB_ERROR',type(e).__name__,str(e)[:120])
           try:
               html=get('https://fin.land.naver.com/complexes/100244?tab=article&tradeTypes=A1').text
