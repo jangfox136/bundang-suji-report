@@ -1,5 +1,8 @@
 name: Verify public minimum publication
 on:
+  workflow_run:
+    workflows: ['Publish daily minimum table']
+    types: [completed]
   push:
     branches: [main]
     paths: ['.github/workflows/realtybooks-source-check.yml']
