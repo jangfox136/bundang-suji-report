@@ -5,7 +5,7 @@
 ## 준비된 실행 경로
 
 - 워크플로: `.github/workflows/realtybooks-domestic-minimum.yml`
-- 기본 비활성 상태. 저장소 변수 `REALTYBOOKS_DOMESTIC_READY`가 `1`일 때만 작업을 배정한다.
+- 예약 실행은 기본 비활성 상태. runner 등록 후 수동 실행으로 먼저 검증한다. 성공을 확인한 뒤 저장소 변수 `REALTYBOOKS_DOMESTIC_READY`를 `1`로 설정해야 예약 작업이 실행된다.
 - 사용자 소유 runner에 `realtybooks-kr` 레이블을 붙인다. GitHub 저장소 Settings → Actions → Runners → New self-hosted runner에서 운영체제에 맞는 등록 절차를 진행한다. 등록 토큰은 일회성 인증정보이며 문서나 저장소에 저장하지 않는다.
 - runner 환경에 Git/Bash가 필요하며, 해당 머신이 예약 시각에 켜져 있고 네트워크가 연결되어 있어야 한다. 수집은 GitHub Actions가 실행하므로 모델 API를 사용하지 않는다.
 - 먼저 수동 실행으로 익명 공개 목록의 연결과 페이지 형식을 확인한다. 연결 실패, 로그인 요구, 접근 제한은 수집 실패로 남기고 중단한다. 인증 정보나 프록시를 만들어 접근 제한을 우회하지 않는다.

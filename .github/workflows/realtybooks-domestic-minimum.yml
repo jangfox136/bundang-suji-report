@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   collect:
-    if: vars.REALTYBOOKS_DOMESTIC_READY == '1'
+    if: vars.REALTYBOOKS_DOMESTIC_READY == '1' || github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, realtybooks-kr]
     timeout-minutes: 50
     defaults:
