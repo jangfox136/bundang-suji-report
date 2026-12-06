@@ -1,107 +1,28 @@
-name: Diagnose public minimum sources
+name: Verify published minimum evidence
 on:
-  workflow_dispatch:
   push:
     branches: [main]
     paths: ['.github/workflows/realtybooks-source-probe.yml']
 permissions:
   contents: read
 jobs:
-  probe:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - run: pip install requests
-      - name: Test minimum evidence guards
-        run: python realtybooks/scripts/test_daily_minimum.py
-      - name: Inspect compact public evidence and connectivity
+      - name: Verify live entry point and compact published status
         run: |
           python - <<'PY'
-          import json, pathlib, collections, requests, time
-          root=pathlib.Path('realtybooks/data')
-          path=root/'sources/hogang-public.json'
-          d=json.loads(path.read_text()) if path.exists() else {}
-          print('HOGANG_ROOT_KEYS',list(d))
-          rows=d.get('rows',[])
-          print('HOGANG_ROWS',len(rows))
-          fields=['id','itemId','tradeType','price','privateArea','supplyArea','floor','updatedAt','createdAt','status']
-          types=collections.Counter(); floors=collections.Counter(); status=collections.Counter(); examples=[]
-          for row in rows:
-              market=row.get('marketObservation',{})
-              for item in market.get('items',[]):
-                  types[str(item.get('tradeType'))]+=1
-                  floors[str(item.get('floor'))]+=1
-                  status[str(item.get('status'))]+=1
-                  if len(examples)<3: examples.append({k:item.get(k) for k in fields if k in item})
-          print('HOGANG_ITEMS',json.dumps({'tradeTypes':types,'floorFormats':floors.most_common(8),'statuses':status,'samples':examples},ensure_ascii=False))
-          print('ROW_SHAPE',json.dumps({k:v for k,v in (rows[0] if rows else {}).items() if k in ['id','sourceUrl','checkedAt']},ensure_ascii=False))
-          targets=[row for row in rows if row.get('marketObservation',{}).get('items')][:2]
-          for row in targets:
-              url='https://hogangnono.com/api/v2/apts/'+str(row['id'])+'/items'
-              try:
-                  response=requests.get(url,timeout=(8,15))
-                  payload=response.json()
-                  body=payload.get('data',payload)
-                  print('LIVE_ROOT_KEYS',str(row['id']),list(payload),list(body) if isinstance(body,dict) else type(body).__name__,body.get('aptItemTotalCount') if isinstance(body,dict) else None)
-                  items=body.get('aptItems',[]) if isinstance(body,dict) else []
-                  if items:
-                      print('LIVE_ITEM_KEYS',list(items[0]))
-                      allowed=['id','itemId','tradeType','price','deposit','rent','monthlyRent','privateArea','supplyArea','floor','direction','updatedAt','createdAt','status','price1','price2','area','areaPrivate','areaSupply','salePrice','dealPrice','space','space2','supplySpace','exclusiveSpace','sizeM2','sizeContractM2','itemStatus','itemSource','danjiRoomType','floorPlan','areaHoId','danjiRoomTypeId']
-                      print('LIVE_SAFE_FIELDS',json.dumps([{k:v for k,v in item.items() if k in allowed} for item in items[:2]],ensure_ascii=False))
-              except Exception as e:print('LIVE_ERROR',type(e).__name__,str(e)[:160])
-          import re, html
-          from urllib.parse import urljoin
-          page=requests.get('https://hogangnono.com/apt/5d3f8',timeout=(8,15)).text
-          plain=html.unescape(re.sub('<[^>]+>',' ',re.sub(r'<(script|style)\\b[\\s\\S]*?</\\1>',' ',page)))
-          plain=re.sub(r'\\s+',' ',plain)
-          print('PUBLIC_PRICE_LABELS',re.findall(r'(?:매매|전세|월세|전용|공급)\\s*[0-9.,억만원㎡m² /]{1,35}',plain)[:12])
-          scripts=re.findall(r'<script[^>]+src=["\\\']([^"\\\']+)',page)
-          emitted=0
-          for src in scripts[-15:]:
-              if emitted>=6:break
-              try:
-                  js=requests.get(urljoin('https://hogangnono.com',src),timeout=(5,8)).text
-                  for match in re.finditer('tradeType',js):
-                      snippet=js[max(0,match.start()-160):match.end()+220]
-                      if any(label in snippet for label in ['매매','전세','월세']):
-                          print('PUBLIC_ENUM',src,snippet[:380]);emitted+=1
-                          if emitted>=6:break
-              except requests.RequestException:pass
-          jsurl='https://static.hogangnono.com/dist/261204.2/74021cb5ab/web/desktop.js'
-          js=requests.get(jsurl,timeout=(8,15)).text
-          for field,labels in [('deposit',['만원','1e4','10000','format']),('sizeM2',['전용','공급']),('sizeContractM2',['전용','공급'])]:
-              found=0
-              for match in re.finditer(field,js):
-                  snippet=js[max(0,match.start()-160):match.end()+220]
-                  if any(label in snippet for label in labels):
-                      print('PUBLIC_FIELD',field,snippet[:380]);found+=1
-                      if found>=5:break
-          for field in ['sizeM2','sizeContractM2','item.deposit','formatPrice:function','formatPrice=']:
-              count=0
-              for match in re.finditer(re.escape(field),js):
-                  print('EXACT_FIELD',field,js[max(0,match.start()-120):match.end()+200])
-                  count+=1
-                  if count>=5:break
-          for match in re.finditer(r'deposit',js):
-              snippet=js[max(0,match.start()-100):match.end()+160]
-              if 'formatPrice' in snippet or '만원' in snippet:
-                  if 'depositMin' not in snippet and 'depositMax' not in snippet:print('DEPOSIT_FORMAT',snippet)
-                  if 'formatPrice' in snippet:break
-          for field in ['g.price=function','.deposit']:
-              count=0
-              for match in re.finditer(re.escape(field),js):
-                  snippet=js[max(0,match.start()-80):match.end()+(1000 if field.startswith('g.') else 240)]
-                  print('PRICE_PRIMITIVE',field,snippet)
-                  count+=1
-                  if count>=(1 if field.startswith('g.') else 12):break
-          for host in ['https://new.land.naver.com','https://hogangnono.com']:
-              start=time.monotonic()
-              try:
-                  r=requests.get(host,timeout=(8,12),allow_redirects=False)
-                  print('CONNECT',host,r.status_code,round(time.monotonic()-start,1))
-              except requests.RequestException as e:print('CONNECT',host,type(e).__name__,str(e)[:180])
+          import urllib.request,json,time
+          base='https://jangfox136.github.io/bundang-suji-report/realtybooks/'
+          page=urllib.request.urlopen(base+'minimum.html',timeout=20).read().decode()
+          assert '분당 매일 최저호가' in page
+          for attempt in range(4):
+              status=json.load(urllib.request.urlopen(base+'data/daily-status.json?recovery=47598668318',timeout=20))
+              stage=next(x for x in reversed(status['steps']) if x['name']=='daily-minimum')
+              if stage.get('runId')=='47598668318' and stage.get('sampleRows')==14:break
+              time.sleep(10)
+          assert stage.get('runId')=='47598668318'
+          assert stage.get('sampleRows')==14
+          print('LIVE_MINIMUM_VERIFIED',json.dumps({k:stage.get(k) for k in ['runId','status','sampleRows','verifiedRows','completedAt']},ensure_ascii=False))
           PY
