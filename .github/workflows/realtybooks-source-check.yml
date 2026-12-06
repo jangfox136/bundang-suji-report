@@ -34,9 +34,9 @@ jobs:
                   if not re.search(r'/(pc|chunk-common)\.',asset):continue
                   js=get(urllib.parse.urljoin('https://kbland.kr/',asset)).text
                   paths=sorted(set(re.findall(r'["\x27](/[^"\x27]{1,160})["\x27]',js)))
-                  print('KB_LIST_PATHS',json.dumps([p for p in paths if 'propList/' in p or 'propertyList/' in p],ensure_ascii=False))
-                  for term in ['propList/list','propList/complex','propList/main','loginRequired','getPropList']:
-                      for m in list(re.finditer(re.escape(term),js))[:3]:
+                  print('KB_LOADER',js[:1800]); print('KB_LIST_PATHS',json.dumps([p for p in paths if 'propList/' in p or 'propertyList/' in p],ensure_ascii=False))
+                  for term in ['propList','listByComplex','listByHscm','/land-property','ComplexPropertyListPage']:
+                      for m in list(re.finditer(re.escape(term),js))[:12]:
                           print('KB_CONTRACT',term,js[max(0,m.start()-700):m.end()+900])
           except Exception as e:print('KB_ERROR',type(e).__name__,str(e)[:120])
           try:
