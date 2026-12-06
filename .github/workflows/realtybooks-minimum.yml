@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['realtybooks/scripts/daily_minimum.py', 'realtybooks/scripts/test_daily_minimum.py', 'realtybooks/minimum.html', '.github/workflows/realtybooks-minimum.yml']
+    paths: ['realtybooks/scripts/daily_minimum.py', 'realtybooks/scripts/test_daily_minimum.py']
 permissions:
   contents: write
   pages: write
