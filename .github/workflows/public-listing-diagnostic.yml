@@ -1,0 +1,62 @@
+name: Diagnose broader public listing coverage
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/public-listing-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - name: Inspect documented listing schemas
+        run: |
+          python -u - <<'PY'
+          import requests,re,json,time
+          s=requests.Session()
+          s.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
+          js=s.get('https://static.hogangnono.com/dist/261204.2/74021cb5ab/web/desktop.js',timeout=(5,15)).text
+          definitions=[]
+          for m in re.finditer(r'this\.requestMaker\(\{id:"([^"]+)",path:"([^"]+)",verb:"GET"',js):
+              end=js.find(']})',m.end())
+              if end<0: continue
+              text=js[m.start():end+3]
+              if ('item' in m[2] and ('apt' in m[2] or 'catalog' in m[2])) and len(text)<18000:
+                  params=re.findall(r'name:"([^"]+)",required:(![01]),in:"([^"]+)"(?:,nullable:![01])?(?:,description:"([^"]*)")?',text)
+                  definitions.append((m[1],m[2],params))
+          for entry in definitions: print('PUBLIC_GET_SCHEMA',json.dumps(entry,ensure_ascii=False))
+          def shape(v,depth=0):
+              if isinstance(v,dict):return {k:shape(x,depth+1) for k,x in v.items()} if depth<3 else list(v)[:30]
+              if isinstance(v,list):return {'count':len(v),'first':shape(v[0],depth+1) if v else None}
+              return v if isinstance(v,(int,float,bool)) or v is None else '<string>'
+          def probe(path,params):
+              start=time.monotonic()
+              try:
+                  r=s.get('https://hogangnono.com'+path,params=params,timeout=(5,12))
+                  print('PROBE',r.url,r.status_code,round(time.monotonic()-start,2))
+                  if r.status_code!=200:return
+                  body=r.json();print('RESPONSE_SHAPE',json.dumps(shape(body),ensure_ascii=False)[:6000])
+                  data=body.get('data',{}) if isinstance(body,dict) else {}
+                  for key,val in data.items() if isinstance(data,dict) else []:
+                      if isinstance(val,list):
+                          for item in val[:2]:
+                              if isinstance(item,dict):
+                                  allow=['aptHash','itemId','areaHoId','tradeType','deposit','rent','floor','sizeM2','sizeContractM2','itemStatus','areaNo','privateArea','publicArea','itemCount','minPrice','maxPrice','danjiRoomTypeId']
+                                  print('SAFE_ROW',json.dumps({k:item[k] for k in allow if k in item},ensure_ascii=False))
+              except Exception as e:print('PROBE_ERROR',path,type(e).__name__,str(e)[:120])
+          for apt in ['5d3f8','5dcb2']:
+              probe('/api/v2/apts/'+apt+'/items',{'isDanjiDetailItem':'true','danjiDetailItemCount':100,'tradeTypes':'0'})
+              for name,path,params in definitions:
+                  keys=[p[0] for p in params]
+                  if 'aptHash' in keys and 'offset' in keys and 'limit' in keys and 'catalog' in path:
+                      q={'tradeTypes':'0','offset':0,'limit':100}
+                      if '{aptHash}' not in path:q['aptHash']=apt
+                      probe(path.replace('{aptHash}',apt),q)
+          
+          PY
