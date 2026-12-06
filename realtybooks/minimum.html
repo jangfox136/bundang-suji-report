@@ -48,7 +48,7 @@ function collectionMessage(day) {
  const samples = day.rows.filter(row => row.sampleMinimum != null).length;
  const checked = day.verifiedRows || 0;
  return checked === 0
-  ? '최저호가 수집 실패 · 검증된 면적 행 0개. ' + day.date + ' 관측 시도 · 공개 매물 표본 ' + samples + '행. 가격 증감을 계산할 수 없습니다.'
+  ? (samples > 0 ? '최저호가 부분 확인' : '최저호가 수집 실패') + ' · 전수 검증된 면적 행 0개. ' + day.date + ' 관측 시도 · 공개 매물 표본 ' + samples + '행. 가격 증감을 계산할 수 없습니다.'
   : day.date + ' KST · 전체 ' + day.complexCount + '개 단지 / ' + day.rows.length + '개 면적 행 중 목록 검증 ' + checked + '행 · 공개 매물 표본 ' + samples + '행.';
 }
 function reasonLabel(reason) {
