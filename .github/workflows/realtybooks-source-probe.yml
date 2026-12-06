@@ -91,6 +91,13 @@ jobs:
               if 'formatPrice' in snippet or '만원' in snippet:
                   if 'depositMin' not in snippet and 'depositMax' not in snippet:print('DEPOSIT_FORMAT',snippet)
                   if 'formatPrice' in snippet:break
+          for field in ['g.price=function','.deposit']:
+              count=0
+              for match in re.finditer(re.escape(field),js):
+                  snippet=js[max(0,match.start()-80):match.end()+(1000 if field.startswith('g.') else 240)]
+                  print('PRICE_PRIMITIVE',field,snippet)
+                  count+=1
+                  if count>=(1 if field.startswith('g.') else 12):break
           for host in ['https://new.land.naver.com','https://hogangnono.com']:
               start=time.monotonic()
               try:
