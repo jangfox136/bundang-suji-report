@@ -1,5 +1,5 @@
 import unittest
-from daily_minimum import normalize,collect,coverage_status,public_samples
+from daily_minimum import normalize,collect,coverage_status,public_samples,normalize_hogang,collect_public_samples,verified_area_pair
 class Response:
  status_code=200;url='public-test'
  def __init__(self,data):self.data=data
@@ -43,5 +43,47 @@ class Tests(unittest.TestCase):
         'sourceUrl':'https://example.com/listing/1'}
   self.assertEqual(public_samples({'listings':[item]},'2026-12-05'),[])
   self.assertEqual(len(public_samples({'listings':[item]},'2026-12-06')),1)
+
+
+ def test_hogang_sample_requires_sale_open_numeric_fields_and_identity(self):
+  item={'aptHash':'abc','itemId':123,'tradeType':0,'itemStatus':'open',
+        'deposit':200000,'sizeM2':84.99,'floor':9}
+  source='https://hogangnono.com/apt/abc'
+  self.assertEqual(normalize_hogang(item,'now',source)['price'],200000)
+  for update in [{'tradeType':1},{'tradeType':False},{'itemStatus':'closed'},
+                 {'aptHash':'other'},{'deposit':'200000'},{'deposit':True},
+                 {'sizeM2':None},{'floor':'중층'},{'floor':1},{'floor':True}]:
+   self.assertIsNone(normalize_hogang({**item,**update},'now',source))
+ def test_shared_provider_complex_is_not_assigned_to_one_book(self):
+  observation={'provider':'호갱노노','sourceUrl':'https://hogangnono.com/api/v2/apts/abc/items',
+               'pageUrl':'https://hogangnono.com/apt/abc'}
+  books=[{'id':'a','marketObservations':[observation]},
+         {'id':'b','marketObservations':[observation]}]
+  samples,audit=collect_public_samples(books,Session([]))
+  self.assertEqual(dict(samples),{})
+  self.assertEqual(audit['attempted'],0)
+  self.assertEqual(audit['errors']['provider complex ownership unresolved'],1)
+
+
+ def test_provider_area_requires_recorded_exclusive_supply_pair(self):
+  book={'sourceTypes':[{'exclusiveArea':84.99,'supplyArea':104.16}]}
+  self.assertTrue(verified_area_pair({'sizeM2':84.99,'sizeContractM2':104.16},book))
+  self.assertFalse(verified_area_pair({'sizeM2':104.16,'sizeContractM2':84.99},book))
+  self.assertFalse(verified_area_pair({'sizeM2':84.99,'sizeContractM2':110.5},book))
+  self.assertFalse(verified_area_pair({'sizeM2':84.99},book))
+
+
+ def test_live_provider_sample_keeps_source_identity_and_original_response_time(self):
+  url='https://hogangnono.com/api/v2/apts/abc/items'
+  book={'id':'a','sourceTypes':[{'exclusiveArea':84.99,'supplyArea':104.16}],
+        'marketObservations':[{'provider':'호갱노노','sourceUrl':url,
+                              'pageUrl':'https://hogangnono.com/apt/abc'}]}
+  item={'aptHash':'abc','itemId':123,'tradeType':0,'itemStatus':'open',
+        'deposit':200000,'sizeM2':84.99,'sizeContractM2':104.16,'floor':9}
+  samples,audit=collect_public_samples([book],Session([Response({'data':{'aptItems':[item]}})]))
+  self.assertEqual(audit['eligibleSampleCount'],1)
+  self.assertEqual(samples['a'][0]['sourceUrl'],'https://hogangnono.com/apt/abc')
+  self.assertEqual(samples['a'][0]['provider'],'호갱노노')
+  self.assertEqual(samples['a'][0]['scope'],'provider-public-sample')
 
 if __name__=='__main__':unittest.main()

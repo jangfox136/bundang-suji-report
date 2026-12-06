@@ -78,6 +78,88 @@ def public_samples(book, date):
                  'scope':'attributed-public-sample'})
  return result
 
+
+def normalize_hogang(item, stamp, source_url):
+ """Sale enum/deposit unit verified in public desktop.js; area requires a recorded pair."""
+ # https://static.hogangnono.com/dist/261204.2/74021cb5ab/web/desktop.js
+ if item.get('tradeType')!=0 or isinstance(item.get('tradeType'),bool) or item.get('itemStatus')!='open':
+  return None
+ if item.get('aptHash')!=source_url.rsplit('/',1)[-1]:
+  return None
+ if any(isinstance(item.get(key),bool) or not isinstance(item.get(key),(int,float)) for key in ['deposit','sizeM2']):
+  return None
+ floor=item.get('floor')
+ area=num(item.get('sizeM2'))
+ price=num(item.get('deposit'))
+ if isinstance(floor,bool) or not isinstance(floor,(int,float)) or not float(floor).is_integer() or floor<2:
+  return None
+ if not area or not price or not price.is_integer() or not item.get('itemId'):
+  return None
+ return {'id':str(item['itemId']),'area':area,'price':int(price),'floor':int(floor),
+         'checkedAt':stamp,'sourceUpdatedAt':item.get('updatedAt'),'sourceUrl':source_url,'provider':'호갱노노',
+         'scope':'provider-public-sample'}
+
+
+def verified_area_pair(item, book):
+ exclusive=num(item.get('sizeM2'))
+ supply=num(item.get('sizeContractM2'))
+ if not exclusive or not supply:
+  return False
+ return any(num(record.get('exclusiveArea')) and num(record.get('supplyArea'))
+            and abs(float(record['exclusiveArea'])-exclusive)<=.02
+            and abs(float(record['supplyArea'])-supply)<=.02
+            for record in book.get('sourceTypes',[]))
+
+def collect_public_samples(books, session):
+ """Refresh only previously attributed public endpoints; keep samples distinct."""
+ owners=defaultdict(set)
+ by_id={book['id']:book for book in books}
+ for book in books:
+  for observation in book.get('marketObservations',[]):
+   url=observation.get('sourceUrl','')
+   match=re.fullmatch(r'https://hogangnono.com/api/v2/apts/([A-Za-z0-9]+)/items',url)
+   if observation.get('provider')=='호갱노노' and match and observation.get('pageUrl')=='https://hogangnono.com/apt/'+match[1]:
+    owners[url].add(book['id'])
+ samples=defaultdict(list)
+ errors=Counter()
+ attempted=0
+ consecutive_errors=0
+ for url,ids in owners.items():
+  if len(ids)!=1:
+   errors['provider complex ownership unresolved']+=1
+   continue
+  if time.monotonic()>DEADLINE:
+   errors['sample collection time budget exhausted']+=1
+   break
+  attempted+=1
+  try:
+   response=session.get(url,timeout=(5,15))
+   if response.status_code in (401,403,429):
+    errors['sample service HTTP '+str(response.status_code)]+=1
+    break
+   response.raise_for_status()
+   body=response.json()
+   data=body.get('data') if isinstance(body,dict) else None
+   if not isinstance(data,dict) or not isinstance(data.get('aptItems'),list):
+    raise ValueError('Unrecognized public sample response')
+   stamp=datetime.now(timezone(timedelta(hours=9))).isoformat(timespec='seconds')
+   # The endpoint is a provider sample; total counts never imply complete pages.
+   page='https://hogangnono.com/apt/'+url.split('/')[-2]
+   for item in data['aptItems']:
+    if not verified_area_pair(item,by_id[next(iter(ids))]):
+     continue
+    row=normalize_hogang(item,stamp,page)
+    if row:
+     samples[next(iter(ids))].append(row)
+   consecutive_errors=0
+  except Exception as error:
+   errors[type(error).__name__+': '+str(error)[:120]]+=1
+   consecutive_errors+=1
+   if consecutive_errors>=3:
+    break
+  time.sleep(.45)
+ return samples,{'attempted':attempted,'mappedEndpoints':len(owners),'eligibleSampleCount':sum(len(rows) for rows in samples.values()),'errors':dict(errors)}
+
 def main():
  import requests
  global DEADLINE
@@ -89,6 +171,7 @@ def main():
   for t in b.get('sourceTypes',[]):
    if t.get('naverComplexId'):owners[str(t['naverComplexId'])].add(b['id'])
  session=requests.Session();session.headers['User-Agent']='RealtyBooks/1.0 (+https://github.com/jangfox136/bundang-suji-report)'
+ live_samples,sample_audit=collect_public_samples(books,session)
  results={};halt=None;failures=0;access_status=None
  for cid,ids in owners.items():
   if len(ids)>1:results[cid]=([],False,[],'merged-complex ownership unresolved');continue
@@ -113,7 +196,7 @@ def main():
   groups.update(int(t['area']) for t in b.get('transactions',[]) if num(t.get('area')))
   groups.update(int(t['exclusiveArea']) for t in b.get('plans',[]) if num(t.get('exclusiveArea')))
   cids=sorted({str(t['naverComplexId']) for t in types if t.get('naverComplexId')})
-  observed=[];samples=public_samples(b,date);complete=bool(cids);reasons=[]
+  observed=[];samples=public_samples(b,date)+[sample for sample in live_samples.get(b['id'],[]) if sample['checkedAt'][:10]==date];complete=bool(cids);reasons=[]
   for cid in cids:
    vals,ok,pages,error=results[cid];observed.extend(vals);complete &= ok
    audits.append({'complexId':b['id'],'providerComplexId':cid,'pages':pages,'complete':ok,'error':error})
@@ -146,7 +229,7 @@ def main():
         'verifiedRows':sum(r['complete'] for r in attempt_rows),'priceRows':sum(r.get('minimum') is not None for r in attempt_rows),
         'sampleRows':sum(r.get('sampleMinimum') is not None for r in attempt_rows),'retainedRows':sum(r is not p for r,p in zip(rows,attempt_rows)),'totalRows':len(rows),'complexCount':len(books),
         'accessLimited':access_status is not None,'accessHttpStatus':access_status,
-        'stopReason':halt,
+        'stopReason':halt,'sourceSamples':sample_audit,
         'attemptedProviderComplexes':sum(1 for _,_,pages,error in results.values() if pages or error and not error.startswith('not attempted:') and error!='merged-complex ownership unresolved'),
         'collectionErrors':dict(Counter(error for _,_,_,error in results.values() if error))}
  status['steps']=[step for step in status.get('steps',[]) if step.get('name')!='daily-minimum']+[stage]
