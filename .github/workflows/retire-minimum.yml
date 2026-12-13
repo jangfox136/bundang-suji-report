@@ -1,0 +1,106 @@
+name: Remove retired individual minimum feature
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/retire-minimum.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: minimum-retirement
+  cancel-in-progress: false
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Remove standalone navigation and check dependencies
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path('realtybooks')
+          standalone=root/'RealtyBooks_Bundang.html'
+          text=standalone.read_text(encoding='utf-8')
+          text=text.replace('<a href="./minimum.html">매일 최저호가</a>','')
+          assert 'href="./minimum.html"' not in text
+          standalone.write_text(text,encoding='utf-8')
+          assert 'minimum.html' not in (root/'index.html').read_text(encoding='utf-8')
+          workflow=Path('.github/workflows/realtybooks-refresh.yml').read_text()
+          assert 'daily_minimum' not in workflow and 'steps.minimum' not in workflow
+          assert not any(step.get('name')=='daily-minimum' for step in json.loads((root/'data/daily-status.json').read_text())['steps'])
+          for file in [".github/workflows/realtybooks-domestic-minimum.yml",".github/workflows/realtybooks-minimum.yml",".github/workflows/realtybooks-recovery-test.yml",".github/workflows/realtybooks-source-check.yml","realtybooks/DOMESTIC_COLLECTION.md","realtybooks/data/daily-minimum.json","realtybooks/minimum-view.js","realtybooks/minimum.html","realtybooks/scripts/daily_minimum.py","realtybooks/scripts/minimum_health.py","realtybooks/scripts/minimum_recovery.py","realtybooks/scripts/test_daily_minimum.py","realtybooks/scripts/test_minimum_recovery.py","realtybooks/tests/minimum-ui.test.cjs","realtybooks/tests/minimum-view.test.cjs"]:
+           assert not Path(file).exists(),file
+          needles=['daily_minimum','minimum_health','minimum_recovery','minimum-view','minimum-ui','minimum.html','daily-minimum.json']
+          for directory in [Path('.github/workflows'),root/'scripts',root/'tests']:
+           for file in directory.rglob('*'):
+            if file.suffix not in ['.py','.js','.cjs','.yml']:continue
+            if file.name=='retire-minimum.yml':continue
+            body=file.read_text(encoding='utf-8')
+            assert not any(needle in body for needle in needles),str(file)
+          print('Removal checks passed; main navigation, standalone navigation and collection dependencies cleared.')
+          
+          PY
+          python -m compileall -q realtybooks/scripts
+          python realtybooks/scripts/test_daily_refresh.py
+          node realtybooks/tests/engine.test.cjs
+      - name: Save standalone navigation
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add realtybooks/RealtyBooks_Bundang.html
+          if ! git diff --cached --quiet; then
+            git commit -m 'Remove retired minimum table from standalone navigation'
+            git pull --rebase origin main
+            git push
+          fi
+  deploy:
+    needs: clean
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: '.'
+      - run: sleep 15
+      - uses: actions/deploy-pages@v4
+        id: deployment
+      - name: Verify published removal
+        run: |
+          python - <<'PY'
+          import urllib.request,urllib.error,time
+          base='https://jangfox136.github.io/bundang-suji-report/realtybooks/'
+          for attempt in range(8):
+           try:
+            with urllib.request.urlopen(base+'?retirement='+str(time.time()),timeout=15) as response:
+             page=response.read().decode('utf-8')
+            assert 'href="./minimum.html"' not in page
+            try:
+             urllib.request.urlopen(base+'minimum.html?retirement='+str(time.time()),timeout=15)
+            except urllib.error.HTTPError as error:
+             assert error.code==404,error.code
+            else:raise AssertionError('Retired minimum page still accessible')
+            print('Public site verified: main page accessible, minimum navigation removed, old table returns HTTP 404.')
+            break
+           except Exception:
+            if attempt==7:raise
+            time.sleep(10)
+          
+          PY

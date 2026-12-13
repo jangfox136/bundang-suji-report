@@ -35,3 +35,7 @@
 - 앱 데이터 조립: `python realtybooks/scripts/assemble.py`; 데이터 검증: `python realtybooks/tests/validate_data.py`; 단일 파일 생성: `python realtybooks/scripts/build_single.py`.
 - 핵심 검사: `node realtybooks/tests/engine.test.cjs`, `node realtybooks/tests/routes.test.cjs`, `node realtybooks/tests/asking-ui.test.cjs`, `node realtybooks/tests/published-asking.test.cjs`, `python realtybooks/scripts/test_daily_refresh.py`, `python realtybooks/scripts/test_asking_index.py`. DOM 검사는 `jsdom@26` 설치 후 실행한다. 지도나 반응형 화면 수정은 실제 브라우저에서도 확인한다.
 - 사용자의 GitHub Pages 앱을 수정할 때는 저장소 `main`의 최신 상태를 읽고 필요한 파일만 커밋한다. 다른 작업의 변경을 덮어쓰지 않는다. 커밋·Pages 배포가 성공했는지와 사이트의 표시 결과를 확인한다.
+
+## 개별 최저호가 표 제거 · 2026-12-13
+
+사용자 요청으로 개별 일일 최저호가 표, 전용 수집·전수 검증·게시 점검 워크플로와 메뉴 링크를 제거했다. 정기 갱신은 공식 자료·기존 공개 관측·호가 집계를 수집하고 검증한다.
