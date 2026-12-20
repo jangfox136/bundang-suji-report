@@ -1,1 +1,1 @@
-{"collectedAt":"2026-12-19T09:00:33+09:00","sources":{"trades":{"status":"failed","error":"HTTPError: 500 Server Error: Internal Server Error for url: https://rt.molit.go.kr/pt/xls/ptXlsCSVDown.do"}},"errors":["trades"],"scope":"성남시 분당구 18개 법정동 / 전체 아파트 조사"}
+{"collectedAt":"2026-12-20T08:39:48+09:00","sources":{"trades":{"status":"failed","error":"HTTPError: 500 Server Error: Internal Server Error for url: https://rt.molit.go.kr/pt/xls/ptXlsCSVDown.do"}},"errors":["trades"],"scope":"성남시 분당구 18개 법정동 / 전체 아파트 조사"}
